@@ -10,6 +10,11 @@ const secret = z.string().min(32, 'must be at least 32 characters');
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'staging', 'production']).default('development'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+  /** Human-readable logs for local development; JSON (for CloudWatch) otherwise. */
+  LOG_PRETTY: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   API_PORT: z.coerce.number().int().default(4000),
   /** Number of reverse-proxy hops in front of the API (Vite dev proxy, ALB). */
   TRUST_PROXY: z.coerce.number().int().min(0).default(1),

@@ -1,0 +1,15 @@
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/coverage
+**/generated
+**/test-results
+**/playwright-report
+**/*.log
+**/*.tsbuildinfo
+.git
+.env
+.env.*
+!.env.example
+infra/terraform/**/.terraform

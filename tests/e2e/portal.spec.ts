@@ -45,7 +45,7 @@ test('developer signs up, creates an organization and registers an application',
   await page.getByLabel('Name', { exact: true }).fill('Bad App');
   await page.getByLabel(/Redirect URIs/).fill('http://acme.example/callback');
   await page.getByRole('button', { name: 'Create application' }).click();
-  await expect(page.getByRole('alert')).toContainText('http is only allowed for localhost');
+  await expect(page.locator('p.error[role="alert"]')).toContainText('http is only allowed for localhost');
 
   await page.reload();
   await page.getByRole('link', { name: 'Acme Web' }).click();

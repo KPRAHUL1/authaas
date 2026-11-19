@@ -1,0 +1,99 @@
+# Full AuthaaS stack in containers: identical images to staging/production.
+#
+#   node scripts/setup-env.mjs     # once: creates .env with generated secrets
+#   docker compose up --build
+#
+# Portal http://localhost:3000 · Hosted login http://localhost:3001 · Sample app
+# http://localhost:3002 · Mail http://localhost:8025
+#
+# For hot-reload development run only the dependencies (infra/docker-compose.yml) and
+# `pnpm dev` instead. Both bind the same ports, so run one or the other.
+
+name: authaas
+
+x-app-env: &app-env
+  NODE_ENV: development
+  LOG_PRETTY: 'false'
+  DATABASE_URL: postgresql://authaas:authaas@postgres:5432/authaas
+  REDIS_URL: redis://redis:6379
+  SMTP_URL: smtp://mailpit:1025
+  API_INTERNAL_URL: http://api:4000
+  TRUST_PROXY: '1'
+
+services:
+  postgres:
+    image: postgres:16.6-alpine
+    environment:
+      POSTGRES_USER: authaas
+      POSTGRES_PASSWORD: authaas
+      POSTGRES_DB: authaas
+    ports: ['127.0.0.1:5432:5432']
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U authaas']
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7.4-alpine
+    command: ['redis-server', '--appendonly', 'yes']
+    ports: ['127.0.0.1:6379:6379']
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    ports: ['127.0.0.1:8025:8025']
+
+  # One-off: apply migrations and seed first-party clients, exactly like the ECS migrate task.
+  migrate:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    image: authaas-api:local
+    env_file: .env
+    environment: *app-env
+    command: ['sh', '-c', 'npm run migrate:deploy && node dist/scripts/seed.js']
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    image: authaas-api:local
+    env_file: .env
+    environment: *app-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  login:
+    build: { context: ., dockerfile: apps/login/Dockerfile }
+    image: authaas-login:local
+
+  # Plays the load balancer. Portal and sample app share its network namespace so that
+  # http://localhost:3001 (the issuer) resolves the same inside containers and in the browser.
+  edge:
+    image: nginx:1.27-alpine
+    volumes: ['./infra/local/edge.nginx.conf:/etc/nginx/conf.d/default.conf:ro']
+    ports: ['3000:3000', '3001:3001', '3002:3002']
+    depends_on: [api, login]
+
+  portal:
+    build: { context: ., dockerfile: apps/portal/Dockerfile }
+    image: authaas-portal:local
+    network_mode: service:edge
+    env_file: .env
+    environment: *app-env
+    depends_on: [edge]
+
+  sample-app:
+    build: { context: ., dockerfile: apps/sample-app/Dockerfile }
+    image: authaas-sample-app:local
+    network_mode: service:edge
+    env_file: .env
+    environment: *app-env
+    depends_on: [edge]
+
+volumes:
+  pgdata:
+  redisdata:

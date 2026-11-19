@@ -38,7 +38,7 @@ const env = loadEnv();
           }),
         },
         autoLogging: { ignore: (req) => req.url?.startsWith('/health') ?? false },
-        transport: env.NODE_ENV === 'development' ? { target: 'pino-pretty' } : undefined,
+        transport: env.LOG_PRETTY ? { target: 'pino-pretty' } : undefined,
       },
     }),
     InfraModule,

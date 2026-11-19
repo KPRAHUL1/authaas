@@ -4,7 +4,10 @@
 // the User id: each organization receives a pairwise `subject` via OrganizationUser.
 
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  // Generated inside this package so production installs (which skip codegen) still have it.
+  output        = "../generated/client"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
 }
 
 datasource db {
