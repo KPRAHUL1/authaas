@@ -1,0 +1,50 @@
+export const metadata = { title: 'Scopes, claims and consent' };
+
+# Scopes, claims and consent
+
+Scopes say what your app wants to know about the user. The user approves them on the
+consent screen, and AuthaaS releases only the claims they approved.
+
+## Supported scopes
+
+| Scope            | Claims / effect                           | Shown to the user as                          |
+| ---------------- | ----------------------------------------- | --------------------------------------------- |
+| `openid`         | `sub` (required in every request)         | Know who you are                              |
+| `profile`        | `name` (if the user set one)              | See your name                                 |
+| `email`          | `email`, `email_verified` (always `true`) | See your verified email address               |
+| `offline_access` | A refresh token is issued                 | Stay signed in when you are not using the app |
+
+Claims are returned by the [UserInfo endpoint](/docs/reference/oidc/#userinfo). The ID token
+carries identity (`sub`, `iss`, `aud`, `nonce`, times); use UserInfo for profile data.
+
+<Callout type="note">
+  `email` is released only when the user has a verified email on their account. Users can sign up
+  without one, so treat it as optional.
+</Callout>
+
+## The consent screen
+
+When your app asks for scopes the user has not approved before, hosted login shows:
+
+- your **app name** and **organization**,
+- what the app will be able to do, one line per scope,
+- **Allow** and **Deny**.
+
+**Deny** redirects back to your `redirect_uri` with `error=access_denied` and your `state`.
+Handle it like a cancelled sign-in.
+
+## When the screen appears again
+
+Consent is remembered per user and app, across sign-outs and devices. The screen is shown again
+only when:
+
+- your app requests a scope the user has not approved yet,
+- your request includes `prompt=consent` (required by OpenID Connect for `offline_access`,
+  so apps asking for refresh tokens see it at each interactive sign-in),
+- your app is a native app (the standard requires user involvement).
+
+## Revoking access
+
+Users can remove an app under **Account → Connected apps**. That deletes the consent and
+**every grant and token** issued to your app for that user; your refresh token stops working
+and the next sign-in shows the consent screen again.

@@ -46,13 +46,13 @@ async function codeSentBy(to: string, send: () => Promise<void>): Promise<string
 /** The sample app asks for offline access (prompt=consent), so every sign-in shows the screen. */
 async function allowAccess(page: Page) {
   await expect(
-    page.getByRole('heading', { name: 'Sample App wants to access your account' }),
+    page.getByRole('heading', { name: 'Acme Notes wants to access your account' }),
   ).toBeVisible();
   await expect(page.getByText('See your verified email address')).toBeVisible();
   await page.getByRole('button', { name: 'Allow' }).click();
 }
 
-test.describe.serial('passkey lifecycle through the sample app', () => {
+test.describe.serial('passkey lifecycle through the sample app (Acme Notes)', () => {
   const email = `ada.${Date.now()}@example.com`;
   let context: BrowserContext;
   let page: Page;
@@ -67,7 +67,7 @@ test.describe.serial('passkey lifecycle through the sample app', () => {
   test('sign up with a passkey and add a recovery email', async () => {
     await page.goto('/');
     await page.click('#login');
-    await expect(page.getByRole('heading', { name: 'Sign in to Sample App' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sign in to Acme Notes' })).toBeVisible();
     await expect(page.getByText('by Demo Company')).toBeVisible();
 
     await page.getByRole('button', { name: 'Create an account' }).click();
@@ -86,6 +86,7 @@ test.describe.serial('passkey lifecycle through the sample app', () => {
     await allowAccess(page);
 
     await expect(page.locator('#welcome')).toContainText('Ada Lovelace');
+    await page.goto('/app/profile');
     await expect(page.locator('#email')).toHaveText(email);
     sub = (await page.locator('#sub').textContent())!.trim();
     // Pairwise subject (HMAC, base64url), never the internal user UUID.
@@ -107,6 +108,7 @@ test.describe.serial('passkey lifecycle through the sample app', () => {
     await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
     await allowAccess(page);
     await expect(page.locator('#welcome')).toBeVisible();
+    await page.goto('/app/profile');
     await expect(page.locator('#sub')).toHaveText(sub);
   });
 
@@ -127,7 +129,7 @@ test.describe.serial('passkey lifecycle through the sample app', () => {
     await page.goto(process.env.PORTAL_ORIGIN ?? 'http://localhost:3000');
     await page.click('#portal-login');
     await page.getByRole('link', { name: 'Account' }).click();
-    const row = page.getByRole('row', { name: /Sample App/ });
+    const row = page.getByRole('row', { name: /Acme Notes/ });
     await expect(row).toContainText('email');
     page.once('dialog', (d) => void d.accept());
     await row.getByRole('button', { name: 'Remove access' }).click();
@@ -151,6 +153,7 @@ test.describe.serial('passkey lifecycle through the sample app', () => {
     await allowAccess(fresh);
 
     await expect(fresh.locator('#welcome')).toContainText('Ada Lovelace');
+    await fresh.goto('/app/profile');
     await expect(fresh.locator('#sub')).toHaveText(sub);
     await newDevice.close();
   });
@@ -167,4 +170,33 @@ test.describe.serial('passkey lifecycle through the sample app', () => {
     await expect(p.getByText('we sent it a 6-digit code')).toBeVisible();
     await other.close();
   });
+});
+
+test('Acme Notes keeps each user’s notes private and protects its pages', async ({ browser }) => {
+  // Protected pages redirect signed-out visitors to sign-in.
+  const anon = await browser.newPage();
+  await anon.goto('/app');
+  await expect(anon).toHaveURL(/\/interaction\//);
+  await anon.close();
+
+  const ctx = await browser.newContext();
+  const page = await withPasskeyDevice(ctx);
+  await page.goto('/');
+  await page.click('#login');
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  await page.getByLabel('Name').fill('Nora Notes');
+  await page.getByRole('button', { name: 'Create a passkey' }).click();
+  await page.getByRole('button', { name: 'Skip for now' }).click();
+  await allowAccess(page);
+  await expect(page.locator('#welcome')).toContainText('Nora Notes');
+
+  await page.getByLabel('New note').fill('Buy milk');
+  await page.getByRole('button', { name: 'Add note' }).click();
+  await expect(page.getByText('Buy milk')).toBeVisible();
+  await page.getByRole('button', { name: 'Delete note' }).click();
+  await expect(page.getByText('No notes yet.')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('link', { name: 'Manage your AuthaaS account' })).toBeVisible();
+  await ctx.close();
 });

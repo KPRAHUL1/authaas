@@ -50,7 +50,7 @@ async function main() {
     const sampleOrigin = required('SAMPLE_APP_ORIGIN');
     await upsertClient({
       organizationId: demo.id,
-      name: 'Sample App',
+      name: 'Acme Notes',
       type: 'WEB',
       environment: 'DEVELOPMENT',
       clientId: required('SAMPLE_APP_CLIENT_ID'),

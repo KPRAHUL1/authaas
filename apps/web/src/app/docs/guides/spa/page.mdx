@@ -1,0 +1,56 @@
+export const metadata = { title: 'Single-page apps' };
+
+# Single-page apps
+
+A browser-only app cannot keep a secret, so it is a **public client**: it authenticates with
+PKCE alone. Register a **Single-page app** and add your app's origin under **Allowed CORS
+origins** so the browser may call the token endpoint.
+
+<Callout type="tip">
+  If you can, use a small backend instead (a **Web app** acting as backend-for-frontend). Tokens
+  then never reach JavaScript, which removes a whole class of XSS risks.
+</Callout>
+
+## Flow with a certified library
+
+Use a certified OpenID Connect library such as `oauth4webapi` or `openid-client` in the browser.
+The steps are the same as on the server:
+
+```ts
+import * as oauth from 'oauth4webapi';
+
+const issuer = new URL('https://auth.example.com/oidc');
+const as = await oauth.processDiscoveryResponse(issuer, await oauth.discoveryRequest(issuer));
+const client = { client_id: 'app_xxxxxxxxxxxxxxxxxxxxxx' };
+
+// Sign in: keep verifier/state/nonce in sessionStorage for this tab only.
+export async function signIn() {
+  const verifier = oauth.generateRandomCodeVerifier();
+  const state = oauth.generateRandomState();
+  const nonce = oauth.generateRandomNonce();
+  sessionStorage.setItem('login', JSON.stringify({ verifier, state, nonce }));
+  const url = new URL(as.authorization_endpoint!);
+  url.search = new URLSearchParams({
+    client_id: client.client_id,
+    redirect_uri: `${location.origin}/callback`,
+    response_type: 'code',
+    scope: 'openid profile',
+    state,
+    nonce,
+    code_challenge: await oauth.calculatePKCECodeChallenge(verifier),
+    code_challenge_method: 'S256',
+  }).toString();
+  location.assign(url);
+}
+```
+
+On `/callback`, validate the response with the stored `state`, exchange the code with the
+`verifier` (no client secret), and validate the ID token's `nonce`. Remove the stored values
+afterwards.
+
+## Storing tokens in the browser
+
+- Keep access tokens **in memory**; avoid `localStorage`.
+- Access tokens last 10 minutes. For longer sessions request `offline_access`; refresh tokens
+  for public clients rotate on every use, and reusing an old one revokes the grant.
+- Set a strict Content-Security-Policy on your app.

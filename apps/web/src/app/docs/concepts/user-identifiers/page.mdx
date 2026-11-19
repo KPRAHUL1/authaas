@@ -1,0 +1,42 @@
+export const metadata = { title: 'User identifiers' };
+
+# User identifiers
+
+Every token AuthaaS issues contains a `sub` (subject) claim. Use it as the primary key for the
+user in your own database.
+
+## One identity, a different `sub` per organization
+
+A person has **one** AuthaaS account and the same passkeys for every app that uses AuthaaS. But
+each **organization** receives a different `sub` for that person:
+
+| Who sees it                       | `sub` for the same person               |
+| --------------------------------- | --------------------------------------- |
+| All apps of organization _Acme_   | `Jx8m2…` (identical across Acme's apps) |
+| All apps of organization _Globex_ | `Q4vRt…` (unrelated value)              |
+
+These are **pairwise subject identifiers** (an OpenID Connect standard). They are stable and
+opaque, and two organizations cannot match their users by comparing IDs.
+
+<Callout type="tip">
+  Store `sub` exactly as received; it is a 43-character URL-safe string. Do not parse it or assume a
+  format: treat it as an opaque key.
+</Callout>
+
+## What `sub` is not
+
+- **Not an email address.** Users may have no email at all, or change it. Use `sub` for
+  identity and `email` only for contact, after consent.
+- **Not shared across organizations.** If you run apps under two organizations, they see
+  different identifiers for the same person, by design.
+- **Not reused.** A `sub` always refers to the same person for your organization.
+
+## Users in the portal
+
+The portal's **Users** page lists everyone who signed in to your organization's apps, by their
+`sub` for your organization, with first and last sign-in times.
+
+## Redirect URIs and hosts
+
+Pairwise identifiers are why all redirect URIs of one application must share the same host.
+Register one application per host (for example one for `localhost`, one for production).

@@ -1,0 +1,106 @@
+export const metadata = { title: 'Node.js and Express' };
+
+# Node.js and Express
+
+A complete server-side integration with sessions, refresh and logout. Register a **Web app**
+first ([guide](/docs/guides/register-app/)).
+
+## Configure the client once
+
+```ts title="auth.ts"
+import { createAuthClient, type AuthClient } from '@authaas/sdk-node';
+
+// Discovery runs on first use and retries after a failure, so start-up order doesn't matter.
+let client: Promise<AuthClient> | undefined;
+export const auth = () =>
+  (client ??= createAuthClient({
+    issuer: process.env.AUTHAAS_ISSUER!,
+    clientId: process.env.AUTHAAS_CLIENT_ID!,
+    clientSecret: process.env.AUTHAAS_CLIENT_SECRET,
+    redirectUri: `${process.env.APP_ORIGIN}/callback`,
+    scope: 'openid profile email offline_access',
+  }).catch((err) => {
+    client = undefined;
+    throw err;
+  }));
+```
+
+## Routes
+
+```ts title="server.ts"
+import express from 'express';
+import session from 'express-session';
+import { auth } from './auth.js';
+
+const app = express();
+app.use(
+  session({
+    secret: process.env.SESSION_SECRET!,
+    resave: false,
+    saveUninitialized: false,
+    cookie: { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' },
+  }),
+);
+
+app.get('/login', async (req, res) => {
+  const { url, transaction } = await (await auth()).startLogin();
+  req.session.login = transaction; // PKCE verifier, state and nonce
+  res.redirect(url);
+});
+
+app.get('/callback', async (req, res) => {
+  const transaction = req.session.login;
+  delete req.session.login;
+  if (!transaction) return res.redirect('/');
+  try {
+    const client = await auth();
+    const tokens = await client.finishLogin(
+      new URL(req.originalUrl, process.env.APP_ORIGIN),
+      transaction,
+    );
+    const profile = await client.fetchUserInfo(tokens);
+    // Regenerate the session id after sign-in to prevent session fixation.
+    req.session.regenerate(() => {
+      req.session.user = { sub: tokens.sub, name: profile.name, email: profile.email };
+      req.session.tokens = tokens;
+      res.redirect('/app');
+    });
+  } catch (err) {
+    // e.g. access_denied when the user clicked Deny on the consent screen
+    res.status(400).send(`Sign-in failed: ${(err as { error?: string }).error ?? 'error'}`);
+  }
+});
+
+const requireUser: express.RequestHandler = (req, res, next) =>
+  req.session.user ? next() : res.redirect('/login');
+
+app.get('/app', requireUser, (req, res) => res.send(`Welcome ${req.session.user!.name ?? ''}`));
+
+app.post('/logout', async (req, res) => {
+  const idToken = req.session.tokens?.idToken;
+  const target = idToken ? (await auth()).logoutUrl(idToken, `${process.env.APP_ORIGIN}/`) : '/';
+  req.session.destroy(() => res.redirect(target));
+});
+```
+
+## Keeping users signed in
+
+With `offline_access`, refresh before the access token expires and **always store the new
+refresh token**:
+
+```ts
+const { tokens } = req.session;
+if (tokens?.refreshToken && tokens.expiresAt! < Date.now() / 1000 + 30) {
+  req.session.tokens = await (await auth()).refresh(tokens.refreshToken);
+}
+```
+
+If the refresh fails (the user removed your app's access, or the token was reused), clear the
+session and send the user to `/login`.
+
+## Checklist
+
+- Store the login transaction **server-side** between `/login` and `/callback`.
+- Use your own session cookie: `HttpOnly`, `SameSite=Lax`, `Secure` in production.
+- Key your user records by `tokens.sub`.
+- Build the callback URL from your **public** origin, not from a proxy's internal host.

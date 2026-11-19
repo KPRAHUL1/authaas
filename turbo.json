@@ -22,6 +22,12 @@
     },
     "@authaas/db#typecheck": {
       "dependsOn": ["build"]
+    },
+    "@authaas/web#typecheck": {
+      "dependsOn": ["^build", "build"]
+    },
+    "@authaas/portal#typecheck": {
+      "dependsOn": ["^build", "build"]
     }
   }
 }

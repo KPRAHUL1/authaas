@@ -1,0 +1,122 @@
+export const metadata = { title: 'Quickstart' };
+
+# Quickstart
+
+Sign users in to a Node.js app with a passkey. You will register an application, install the
+SDK, and add three routes: login, callback and logout.
+
+## 1. Register your application
+
+1. Sign in to the developer portal and create an **organization**.
+2. Under **Applications**, choose **Register an application**:
+   - **Type**: Web app (server-side, confidential)
+   - **Environment**: Development
+   - **Redirect URIs**: `http://localhost:8080/callback`
+   - **Post-logout redirect URIs**: `http://localhost:8080/`
+3. Copy the **Client ID** and **Client secret**. The secret is shown only once.
+
+<Callout type="warning">
+  Keep the client secret on your server, in an environment variable or secrets manager. Never ship
+  it to a browser or mobile app.
+</Callout>
+
+## 2. Install the SDK
+
+```bash
+npm install @authaas/sdk-node express
+```
+
+<Callout type="note">
+  During the preview the SDK is not published to npm yet. Use it from the AuthaaS repository
+  (`packages/sdk-node`), or use any certified OpenID Connect library; see [OIDC
+  endpoints](/docs/reference/oidc/).
+</Callout>
+
+```bash
+# .env
+AUTHAAS_ISSUER=https://auth.example.com/oidc
+AUTHAAS_CLIENT_ID=app_xxxxxxxxxxxxxxxxxxxxxx
+AUTHAAS_CLIENT_SECRET=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+```
+
+## 3. Add login, callback and logout
+
+```ts
+import express from 'express';
+import session from 'express-session';
+import { createAuthClient } from '@authaas/sdk-node';
+
+const auth = await createAuthClient({
+  issuer: process.env.AUTHAAS_ISSUER!,
+  clientId: process.env.AUTHAAS_CLIENT_ID!,
+  clientSecret: process.env.AUTHAAS_CLIENT_SECRET,
+  redirectUri: 'http://localhost:8080/callback',
+  scope: 'openid profile email',
+});
+
+const app = express();
+app.use(session({ secret: process.env.SESSION_SECRET!, resave: false, saveUninitialized: false }));
+
+// Send the user to hosted login. Keep the transaction (PKCE verifier, state, nonce) server-side.
+app.get('/login', async (req, res) => {
+  const { url, transaction } = await auth.startLogin();
+  req.session.login = transaction;
+  res.redirect(url);
+});
+
+// AuthaaS redirects back here with a one-time code.
+app.get('/callback', async (req, res) => {
+  const transaction = req.session.login;
+  delete req.session.login;
+  const tokens = await auth.finishLogin(
+    new URL(req.originalUrl, 'http://localhost:8080'),
+    transaction,
+  );
+  const profile = await auth.fetchUserInfo(tokens);
+  req.session.user = {
+    sub: tokens.sub,
+    name: profile.name,
+    email: profile.email,
+    idToken: tokens.idToken,
+  };
+  res.redirect('/');
+});
+
+app.get('/', (req, res) => {
+  res.send(
+    req.session.user
+      ? `Hello ${req.session.user.name ?? req.session.user.sub}`
+      : '<a href="/login">Sign in</a>',
+  );
+});
+
+// Ends the AuthaaS session too, then returns to a registered post-logout URI.
+app.post('/logout', (req, res) => {
+  const idToken = req.session.user?.idToken;
+  req.session.destroy(() =>
+    res.redirect(idToken ? auth.logoutUrl(idToken, 'http://localhost:8080/') : '/'),
+  );
+});
+
+app.listen(8080);
+```
+
+## 4. Try it
+
+Open `http://localhost:8080`, click **Sign in**, then **Create an account** and create a
+passkey. Because the app asks for `email`, AuthaaS shows a consent screen; choose **Allow**.
+You land back on your app, signed in.
+
+## What just happened
+
+- The SDK generated a PKCE verifier, `state` and `nonce`, and built the authorization URL.
+- AuthaaS verified the passkey, asked for consent and redirected back with a single-use code.
+- `finishLogin` checked `state`, exchanged the code with the PKCE verifier and validated the ID
+  token's issuer, audience, expiry and nonce.
+- `tokens.sub` is the user's stable identifier **for your organization**. Use it as the key in
+  your own user table. See [User identifiers](/docs/concepts/user-identifiers/).
+
+## Next steps
+
+- [Sessions and tokens](/docs/concepts/sessions-and-tokens/): refresh tokens and logout.
+- [Going to production](/docs/guides/production/): the launch checklist.

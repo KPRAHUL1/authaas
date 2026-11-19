@@ -1,0 +1,43 @@
+export const metadata = { title: 'Account recovery' };
+
+# Account recovery
+
+Passkeys can be lost with a device. AuthaaS lets users recover their account without creating a
+weak back door, and your app does not need to do anything: recovery happens on hosted login.
+
+## Recovery methods
+
+After creating their first passkey, users are offered (not forced) to add a **recovery email**
+or **phone number**, verified with a 6-digit one-time code. They can add more later in their
+account.
+
+<Callout type="warning">
+  A user who skips recovery and loses every passkey cannot get back into their account. Hosted login
+  and the account page both warn about this.
+</Callout>
+
+## How recovery works
+
+1. On hosted login the user chooses **Lost your passkey?** and enters a recovery address.
+2. AuthaaS sends a one-time code, but only if the address is registered. The response is
+   identical either way, so nobody can find out who has an account.
+3. After the code is confirmed, the user creates a **new passkey**. Recovery grants nothing
+   else.
+4. Every verified contact on the account receives a security alert, and the event is recorded in
+   the audit log.
+
+## Protections
+
+| Protection     | Detail                                                   |
+| -------------- | -------------------------------------------------------- |
+| One-time codes | 6 digits, hashed at rest, 10-minute lifetime, single use |
+| Attempt limit  | 5 wrong codes and the code is destroyed                  |
+| Rate limits    | Per IP address and per recovery address                  |
+| No enumeration | Same response whether or not an address is registered    |
+| Notification   | Security alert to all verified contacts after recovery   |
+
+## For your app
+
+Nothing changes: a recovered user signs in to your app with the same `sub`. If you show
+security information to users, you may link them to their AuthaaS account to review passkeys
+and sessions.

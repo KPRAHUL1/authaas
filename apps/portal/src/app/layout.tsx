@@ -5,7 +5,10 @@ import { sessionStore } from '@/lib/session';
 import './globals.css';
 import { ui } from '@/lib/ui';
 
-export const metadata: Metadata = { title: 'AuthaaS Developer Portal' };
+export const metadata: Metadata = {
+  title: 'AuthaaS Developer Portal',
+  other: { 'color-scheme': 'light' },
+};
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const session = await sessionStore.get();

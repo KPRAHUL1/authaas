@@ -1,0 +1,45 @@
+export const metadata = { title: 'Protecting your API' };
+
+# Protecting your API
+
+AuthaaS tells you **who** the user is. Deciding **what** they may do in your product is your
+app's job.
+
+## Recommended: session on your backend
+
+For most apps the simplest secure design is:
+
+1. Your backend completes the sign-in (see the [Express](/docs/guides/express/) or
+   [Next.js](/docs/guides/nextjs/) guide).
+2. It stores `sub` in its own session.
+3. Your API trusts that session cookie and looks up the user's permissions in **your** database,
+   keyed by `sub`.
+
+No AuthaaS token needs to reach your API at all.
+
+## Calling your API with an AuthaaS access token
+
+Access tokens issued to your apps are **opaque** and are meant for the UserInfo endpoint. If a
+separate service must check who is calling, have it call UserInfo with the token:
+
+```ts
+const res = await fetch('https://auth.example.com/oidc/me', {
+  headers: { authorization: `Bearer ${accessToken}` },
+});
+if (res.status === 401) throw new Error('Token is invalid, expired or revoked');
+const { sub } = await res.json();
+```
+
+A `401` means the token expired, was revoked, or the user removed your app's access. Cache
+results for no longer than the token's lifetime (10 minutes) if you need to reduce calls.
+
+<Callout type="note">
+  JWT access tokens for your own APIs (resource indicators) and token introspection are not
+  available to customer applications yet.
+</Callout>
+
+## Authorization in your app
+
+- Keep roles and permissions in your database, keyed by `sub`.
+- Check permissions on every request on the server, never only in the UI.
+- Treat `email` as contact information, not as an identity key.

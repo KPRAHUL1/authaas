@@ -1,0 +1,43 @@
+export const metadata = { title: 'Mobile and native apps' };
+
+# Mobile and native apps
+
+Native apps are public clients that use the **system browser** for sign-in, following the
+OAuth best practice for native apps (RFC 8252). Register a **Native / mobile** application.
+
+## Rules
+
+- Open hosted login in the **system browser** (`ASWebAuthenticationSession` on iOS, Custom Tabs
+  on Android). **Never** use an embedded web view: passkeys and the user's existing sign-in do
+  not work there, and the app could read the page.
+- Use PKCE S256 (mandatory) and no client secret.
+- Use a redirect URI the OS routes back to your app: a claimed HTTPS link
+  (`https://app.example.com/callback`) or a private-use scheme with a dot
+  (`com.example.notes:/callback`).
+
+## Libraries
+
+| Platform     | Library                                     |
+| ------------ | ------------------------------------------- |
+| iOS / macOS  | AppAuth-iOS                                 |
+| Android      | AppAuth-Android                             |
+| React Native | `react-native-app-auth`                     |
+| Expo         | `expo-auth-session` with `expo-web-browser` |
+
+Configure them with the issuer `https://auth.example.com/oidc` (they use discovery), your client
+ID, your redirect URI and the scopes you need.
+
+```ts title="React Native (react-native-app-auth)"
+import { authorize } from 'react-native-app-auth';
+
+const result = await authorize({
+  issuer: 'https://auth.example.com/oidc',
+  clientId: 'app_xxxxxxxxxxxxxxxxxxxxxx',
+  redirectUrl: 'com.example.notes:/callback',
+  scopes: ['openid', 'profile', 'offline_access'],
+  usePKCE: true,
+});
+```
+
+Native apps always see the consent screen at sign-in: OpenID Connect requires user involvement
+for native clients. Store refresh tokens in the platform's secure storage (Keychain, Keystore).

@@ -1,0 +1,102 @@
+export const metadata = { title: 'OIDC endpoints' };
+
+# OIDC endpoints
+
+AuthaaS is a standard OpenID Connect provider. Any certified client library can configure
+itself from discovery. Examples use the issuer `https://auth.example.com/oidc`.
+
+| Endpoint      | Method   | Path                                     |
+| ------------- | -------- | ---------------------------------------- |
+| Discovery     | GET      | `/oidc/.well-known/openid-configuration` |
+| Authorization | GET      | `/oidc/auth`                             |
+| Token         | POST     | `/oidc/token`                            |
+| UserInfo      | GET/POST | `/oidc/me`                               |
+| JWKS          | GET      | `/oidc/jwks`                             |
+| End session   | GET/POST | `/oidc/session/end`                      |
+| Revocation    | POST     | `/oidc/token/revocation`                 |
+
+## Supported values
+
+| Metadata                           | Values                                                                              |
+| ---------------------------------- | ----------------------------------------------------------------------------------- |
+| `response_types_supported`         | `code`                                                                              |
+| `grant_types_supported`            | `authorization_code`, `refresh_token`                                               |
+| `code_challenge_methods_supported` | `S256`                                                                              |
+| `scopes_supported`                 | `openid`, `profile`, `email`, `offline_access`                                      |
+| `claims_supported`                 | `sub`, `name`, `email`, `email_verified`, `sid`, `auth_time`, `iss`                 |
+| `id_token_signing_alg_values`      | `RS256`                                                                             |
+| `token_endpoint_auth_methods`      | `client_secret_basic`, `client_secret_post`, `none`                                 |
+| `subject_types_supported`          | `pairwise` for your apps (see [User identifiers](/docs/concepts/user-identifiers/)) |
+
+## Authorization
+
+```text
+GET /oidc/auth?client_id=app_xxx
+  &redirect_uri=https%3A%2F%2Fapp.example.com%2Fcallback
+  &response_type=code
+  &scope=openid%20profile%20email
+  &state=...&nonce=...
+  &code_challenge=...&code_challenge_method=S256
+```
+
+| Parameter               | Required    | Notes                                                                  |
+| ----------------------- | ----------- | ---------------------------------------------------------------------- |
+| `client_id`             | yes         |                                                                        |
+| `redirect_uri`          | yes         | Exact match with a registered URI                                      |
+| `response_type`         | yes         | `code`                                                                 |
+| `scope`                 | yes         | Must include `openid`                                                  |
+| `code_challenge`        | yes         | Base64url SHA-256 of your verifier                                     |
+| `code_challenge_method` | yes         | `S256`                                                                 |
+| `state`                 | yes\*       | Check it in the callback (\*required by our SDK; strongly recommended) |
+| `nonce`                 | recommended | Echoed in the ID token                                                 |
+| `prompt`                | no          | `login`, `consent` (required with `offline_access`), `none`            |
+| `login_hint`            | no          |                                                                        |
+
+Success redirects to `redirect_uri?code=...&state=...&iss=...`. Errors redirect with `error`,
+`error_description` and `state`, except for an invalid `client_id` or `redirect_uri`, which show
+an error page instead of redirecting.
+
+## Token
+
+```bash
+curl -u "$CLIENT_ID:$CLIENT_SECRET" https://auth.example.com/oidc/token \
+  -d grant_type=authorization_code \
+  -d code="$CODE" \
+  -d redirect_uri=https://app.example.com/callback \
+  -d code_verifier="$VERIFIER"
+```
+
+Public clients send `client_id` in the body instead of a secret. Refresh with
+`grant_type=refresh_token&refresh_token=...`. The response contains `access_token`,
+`token_type`, `expires_in`, `id_token`, `scope` and, when granted, `refresh_token`.
+
+## UserInfo
+
+```bash
+curl -H "Authorization: Bearer $ACCESS_TOKEN" https://auth.example.com/oidc/me
+```
+
+```json
+{ "sub": "Jx8m2…", "name": "Ada Lovelace", "email": "ada@example.com", "email_verified": true }
+```
+
+Returns only consented claims. `401` means the token is invalid, expired or revoked.
+
+## JWKS
+
+Public keys for verifying ID tokens, identified by `kid`. Keys rotate: cache the set, and
+re-fetch it when you see an unknown `kid`. Old keys remain published until tokens they signed
+have expired.
+
+## End session
+
+Redirect with `id_token_hint` and a registered `post_logout_redirect_uri`. AuthaaS asks the
+user to confirm, ends the AuthaaS session, and returns to your app.
+
+## Revocation
+
+```bash
+curl -u "$CLIENT_ID:$CLIENT_SECRET" https://auth.example.com/oidc/token/revocation -d token="$TOKEN"
+```
+
+Always returns `200`, whether or not the token existed.

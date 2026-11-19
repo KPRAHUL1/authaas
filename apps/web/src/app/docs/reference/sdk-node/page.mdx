@@ -1,0 +1,99 @@
+export const metadata = { title: 'Node SDK reference' };
+
+# Node SDK reference
+
+`@authaas/sdk-node` is a thin, opinionated layer over the OpenID-certified
+[`openid-client`](https://github.com/panva/openid-client). It always uses Authorization Code +
+PKCE S256 with `state` and `nonce`, and configures itself from discovery.
+
+<Callout type="note">
+  Requires Node.js 22 or newer. During the preview the package lives in the AuthaaS repository
+  (`packages/sdk-node`) and is not yet published to npm.
+</Callout>
+
+## `createAuthClient(options)`
+
+```ts
+const auth = await createAuthClient({
+  issuer: 'https://auth.example.com/oidc',
+  clientId: 'app_xxxxxxxxxxxxxxxxxxxxxx',
+  clientSecret: process.env.AUTHAAS_CLIENT_SECRET, // web apps only
+  redirectUri: 'https://app.example.com/callback',
+  scope: 'openid profile email', // default: 'openid profile'
+});
+```
+
+| Option         | Type   | Required | Description                                                             |
+| -------------- | ------ | -------- | ----------------------------------------------------------------------- |
+| `issuer`       | string | yes      | Your issuer URL. Must be HTTPS (plain HTTP allowed only for localhost). |
+| `clientId`     | string | yes      | Application client ID from the portal.                                  |
+| `clientSecret` | string | web apps | Sent with HTTP Basic auth. Omit for public clients.                     |
+| `redirectUri`  | string | yes      | Must exactly match a registered redirect URI.                           |
+| `scope`        | string | no       | Space-separated scopes. Add `offline_access` for a refresh token.       |
+
+Returns a client with the methods below. Creating it performs discovery (one HTTP request).
+
+## `startLogin(extra?)`
+
+Builds the authorization URL.
+
+```ts
+const { url, transaction } = await auth.startLogin({ loginHint: 'ada@example.com' });
+```
+
+- Returns `url` (redirect the browser there) and `transaction` (`codeVerifier`, `state`,
+  `nonce`). Store the transaction **server-side** until the callback.
+- `extra.prompt` overrides `prompt`. When `scope` contains `offline_access`, the SDK sends
+  `prompt=consent`, as OpenID Connect requires for refresh tokens.
+
+## `finishLogin(callbackUrl, transaction)`
+
+Validates the callback (`state`, `iss`, errors) and exchanges the code with the PKCE verifier.
+
+```ts
+const session = await auth.finishLogin(
+  new URL(req.originalUrl, 'https://app.example.com'),
+  transaction,
+);
+```
+
+Resolves to an `AuthSession`:
+
+| Field          | Type    | Description                                   |
+| -------------- | ------- | --------------------------------------------- |
+| `sub`          | string  | The user's identifier for your organization   |
+| `claims`       | object  | Validated ID token claims                     |
+| `idToken`      | string  | Raw ID token (keep it for `logoutUrl`)        |
+| `accessToken`  | string  | Opaque access token for UserInfo (10 minutes) |
+| `refreshToken` | string? | Present when `offline_access` was granted     |
+| `expiresAt`    | number? | Access-token expiry, epoch seconds            |
+
+Throws on a mismatched `state`, an OAuth error such as `access_denied` (the error's `error`
+property holds the code), or an invalid token response.
+
+## `fetchUserInfo(session)`
+
+```ts
+const profile = await auth.fetchUserInfo(session); // { sub, name?, email?, email_verified? }
+```
+
+Calls UserInfo and checks that its `sub` matches `session.sub`. Returns only the claims the user
+consented to.
+
+## `refresh(refreshToken)`
+
+```ts
+const next = await auth.refresh(session.refreshToken!);
+```
+
+Returns a new `AuthSession` with a **new** refresh token. The old one is invalid from now on;
+reusing it revokes the grant.
+
+## `revoke(token)`
+
+Revokes an access or refresh token.
+
+## `logoutUrl(idToken, postLogoutRedirectUri)`
+
+Returns the end-session URL. Redirect the browser there to sign the user out of AuthaaS; they
+return to `postLogoutRedirectUri`, which must be registered for the application.

@@ -1,7 +1,8 @@
 /**
- * Sample customer application: a server-rendered web app that signs users in with AuthaaS.
- * Shows the complete integration: login redirect, callback, app session, refresh, logout.
- * Sessions live in memory because this is a demo; use your normal session store.
+ * "Acme Notes": a sample customer product that signs users in with AuthaaS.
+ * Shows the complete integration: login redirect, callback, app session, protected pages,
+ * refresh-token rotation and logout. Sessions and notes live in memory because this is a
+ * demo; use your normal session store and database.
  */
 import {
   createAuthClient,
@@ -9,8 +10,18 @@ import {
   type AuthSession,
   type LoginTransaction,
 } from '@authaas/sdk-node';
-import express, { type Request, type Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import {
+  dashboardPage,
+  errorPage,
+  landingPage,
+  profilePage,
+  settingsPage,
+  type Note,
+  type ViewUser,
+} from './views.js';
 
 const env = (name: string) => {
   const v = process.env[name];
@@ -19,7 +30,9 @@ const env = (name: string) => {
 };
 
 const origin = env('SAMPLE_APP_ORIGIN');
+const portalOrigin = process.env.PORTAL_ORIGIN ?? 'http://localhost:3000';
 const port = Number(new URL(origin).port || 3002);
+
 // Discovery runs on first use (and retries after a failure) so start-up order doesn't matter.
 let client: Promise<AuthClient> | undefined;
 const auth = () =>
@@ -36,58 +49,55 @@ const auth = () =>
 
 interface AppSession {
   pending?: LoginTransaction;
-  user?: AuthSession;
-  name?: string;
-  email?: string;
+  tokens?: AuthSession;
+  user?: ViewUser;
   refreshedAt?: Date;
 }
 const sessions = new Map<string, AppSession>();
-const COOKIE = 'sample_sid';
+/** Notes per user, keyed by the pairwise `sub` AuthaaS gives this organization. */
+const notes = new Map<string, Note[]>();
+const COOKIE = 'acme_sid';
 
-function session(req: Request, res: Response): AppSession {
-  const sid = req.headers.cookie?.match(new RegExp(`${COOKIE}=([\\w-]+)`))?.[1];
-  if (sid && sessions.has(sid)) return sessions.get(sid)!;
+function newSessionId(res: Response) {
   const id = randomBytes(24).toString('base64url');
-  const fresh: AppSession = {};
-  sessions.set(id, fresh);
   res.cookie(COOKIE, id, {
     httpOnly: true,
     sameSite: 'lax',
     secure: origin.startsWith('https:'),
     path: '/',
   });
+  return id;
+}
+
+function session(req: Request, res: Response): AppSession {
+  const sid = req.headers.cookie?.match(new RegExp(`${COOKIE}=([\\w-]+)`))?.[1];
+  if (sid && sessions.has(sid)) return sessions.get(sid)!;
+  const fresh: AppSession = {};
+  sessions.set(newSessionId(res), fresh);
   return fresh;
 }
 
-const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const page = (body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Sample App</title>
-<style>body{font-family:system-ui,sans-serif;max-width:640px;margin:48px auto;padding:0 16px;line-height:1.5}
-a.button,button{display:inline-block;padding:10px 16px;border-radius:8px;background:#2a55e5;color:#fff;text-decoration:none;border:0;font:inherit;cursor:pointer}
-pre{background:#0001;padding:12px;border-radius:8px;overflow:auto}</style></head><body>
-<h1>Sample App</h1>${body}</body></html>`;
-
 const app = express();
 app.disable('x-powered-by');
+app.use(express.static(fileURLToPath(new URL('./public', import.meta.url)), { maxAge: '1h' }));
+app.use(express.urlencoded({ extended: false, limit: '16kb' }));
+
+// Same-origin POSTs only (defence in depth on top of SameSite=Lax cookies).
+app.use((req: Request, res: Response, next: NextFunction) => {
+  const o = req.get('origin');
+  if (req.method === 'POST' && o && o !== origin) {
+    return res
+      .status(403)
+      .send(errorPage('Request blocked', 'Cross-site requests are not allowed.'));
+  }
+  next();
+});
+
+const requireUser = (req: Request, res: Response, next: NextFunction) =>
+  session(req, res).user ? next() : res.redirect('/login');
 
 app.get('/', (req, res) => {
-  const s = session(req, res);
-  if (!s.user) {
-    return res.send(
-      page(
-        `<p>You are signed out.</p><a class="button" href="/login" id="login">Sign in with AuthaaS</a>`,
-      ),
-    );
-  }
-  res.send(
-    page(`<p id="welcome">Signed in${s.name ? ` as <strong>${esc(s.name)}</strong>` : ''}.</p>
-<p>Email shared with this app: <span id="email">${s.email ? esc(s.email) : 'none'}</span></p>
-<p>Your user id in this app (pairwise <code>sub</code>):</p><pre id="sub">${esc(s.user.sub)}</pre>
-<p>ID token claims:</p><pre>${esc(JSON.stringify(s.user.claims, null, 2))}</pre>
-${s.refreshedAt ? `<p id="refreshed">Tokens refreshed at ${esc(s.refreshedAt.toISOString())}</p>` : ''}
-<form method="post" action="/refresh" style="display:inline"><button id="refresh">Refresh tokens</button></form>
-<form method="post" action="/logout" style="display:inline"><button id="logout">Sign out</button></form>`),
-  );
+  res.send(landingPage(session(req, res).user));
 });
 
 app.get('/login', async (req, res) => {
@@ -103,37 +113,92 @@ app.get('/callback', async (req, res) => {
   if (!pending) return res.redirect('/');
   try {
     const client = await auth();
-    s.user = await client.finishLogin(new URL(req.originalUrl, origin), pending);
-    const profile = await client.fetchUserInfo(s.user);
-    s.name = profile.name;
-    s.email = profile.email;
-    res.redirect('/');
+    const tokens = await client.finishLogin(new URL(req.originalUrl, origin), pending);
+    const profile = await client.fetchUserInfo(tokens);
+    // New session id after sign-in (prevents session fixation).
+    const signedIn: AppSession = {
+      tokens,
+      user: { sub: tokens.sub, name: profile.name, email: profile.email },
+    };
+    sessions.set(newSessionId(res), signedIn);
+    res.redirect('/app');
   } catch (err) {
-    res
-      .status(400)
-      // OAuth errors (e.g. access_denied when the user clicks Deny) carry a standard code.
-      .send(
-        page(
-          `<p>Sign-in failed: ${esc((err as { error?: string }).error ?? (err as Error).message)}</p><a href="/">Back</a>`,
-        ),
-      );
+    // OAuth errors (e.g. access_denied when the user clicks Deny) carry a standard code.
+    const code = (err as { error?: string }).error ?? (err as Error).message;
+    res.status(400).send(errorPage('Sign-in failed', `Sign-in failed: ${code}`));
   }
 });
 
-app.post('/refresh', async (req, res) => {
-  const s = session(req, res);
-  if (s.user?.refreshToken) {
-    s.user = await (await auth()).refresh(s.user.refreshToken);
-    s.refreshedAt = new Date();
+app.get('/app', requireUser, (req, res) => {
+  const user = session(req, res).user!;
+  res.send(dashboardPage(user, notes.get(user.sub) ?? []));
+});
+
+app.post('/app/notes', requireUser, (req, res) => {
+  const user = session(req, res).user!;
+  const text = String(req.body?.text ?? '')
+    .trim()
+    .slice(0, 2000);
+  if (text) {
+    const list = notes.get(user.sub) ?? [];
+    list.unshift({ id: randomBytes(8).toString('hex'), text, createdAt: new Date() });
+    notes.set(user.sub, list);
   }
-  res.redirect('/');
+  res.redirect('/app');
+});
+
+app.post('/app/notes/:id/delete', requireUser, (req, res) => {
+  const user = session(req, res).user!;
+  notes.set(
+    user.sub,
+    (notes.get(user.sub) ?? []).filter((n) => n.id !== req.params.id),
+  );
+  res.redirect('/app');
+});
+
+app.get('/app/profile', requireUser, (req, res) => {
+  const s = session(req, res);
+  res.send(
+    profilePage(s.user!, {
+      expiresAt: s.tokens?.expiresAt,
+      refreshedAt: s.refreshedAt,
+      hasRefresh: Boolean(s.tokens?.refreshToken),
+    }),
+  );
+});
+
+app.post('/app/refresh', requireUser, async (req, res) => {
+  const s = session(req, res);
+  try {
+    if (s.tokens?.refreshToken) {
+      s.tokens = await (await auth()).refresh(s.tokens.refreshToken);
+      s.refreshedAt = new Date();
+    }
+    res.redirect('/app/profile');
+  } catch {
+    // Access was removed in the AuthaaS account, or the token was reused: sign in again.
+    delete s.user;
+    delete s.tokens;
+    res.redirect('/login');
+  }
+});
+
+app.get('/app/settings', requireUser, (req, res) => {
+  res.send(settingsPage(session(req, res).user!, portalOrigin));
 });
 
 app.post('/logout', async (req, res) => {
   const s = session(req, res);
-  const idToken = s.user?.idToken;
+  const idToken = s.tokens?.idToken;
   delete s.user;
+  delete s.tokens;
   res.redirect(idToken ? (await auth()).logoutUrl(idToken, `${origin}/`) : '/');
 });
 
-app.listen(port, () => process.stdout.write(`Sample app on ${origin}\n`));
+app.use((req, res) => {
+  res
+    .status(404)
+    .send(errorPage('Page not found', 'That page does not exist.', session(req, res).user));
+});
+
+app.listen(port, () => process.stdout.write(`Acme Notes on ${origin}\n`));

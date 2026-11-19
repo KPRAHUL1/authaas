@@ -1,0 +1,46 @@
+export const metadata = { title: 'Organizations and roles' };
+
+# Organizations and roles
+
+An **organization** is your company's workspace in AuthaaS. It owns applications, has members
+with roles, and has its own audit log and user list.
+
+## Roles
+
+| Permission                                   | Member | Admin | Owner |
+| -------------------------------------------- | :----: | :---: | :---: |
+| View applications, users, members, audit log |   ✓    |   ✓   |   ✓   |
+| Create, edit and delete applications         |        |   ✓   |   ✓   |
+| Rotate client secrets                        |        |   ✓   |   ✓   |
+| Invite people, revoke invitations            |        |   ✓   |   ✓   |
+| Change roles between Member and Admin        |        |   ✓   |   ✓   |
+| Remove Members and Admins                    |        |   ✓   |   ✓   |
+| Grant, change or remove the Owner role       |        |       |   ✓   |
+
+Roles are enforced by the API on every request, not only hidden in the portal. An organization
+always keeps at least one Owner: the last Owner cannot leave or be demoted until someone else is
+made Owner.
+
+## Invitations
+
+Owners and Admins invite people by email from **Members → Invite someone**.
+
+- The link works **once** and expires after **7 days**. Pending invitations can be revoked.
+- It can be accepted only by someone whose AuthaaS account has that **email verified**. A
+  forwarded or leaked link is useless to anyone else.
+- Admins can invite Members and Admins; only Owners can invite Owners.
+
+The invitee opens the link, signs in (or creates an account and verifies the email during
+sign-up), and accepts.
+
+## Leaving and removing
+
+Anyone can leave an organization from the Members page, except the last Owner. Removing a member
+takes effect immediately for portal access. It does not affect their AuthaaS account or the
+apps they sign in to as an end user.
+
+## Audit log
+
+Every organization has an append-only audit log: sign-ins to your apps, consent decisions,
+application changes, secret rotations, invitations and role changes, with time, outcome and IP
+address.

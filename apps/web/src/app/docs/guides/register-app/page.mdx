@@ -1,0 +1,54 @@
+export const metadata = { title: 'Register an application' };
+
+# Register an application
+
+Every app that signs users in needs an application in the developer portal. Owners and Admins
+can create them under **Organization → Applications → Register an application**.
+
+## Choose the type
+
+| Type                | Use for                              | Client authentication                        |
+| ------------------- | ------------------------------------ | -------------------------------------------- |
+| **Web app**         | Server-rendered apps, backends (BFF) | Client secret (`client_secret_basic`) + PKCE |
+| **Single-page app** | Browser-only React/Vue/Svelte apps   | None (public client), PKCE only              |
+| **Native / mobile** | iOS, Android, desktop                | None (public client), PKCE only              |
+
+<Callout type="tip">
+  If your SPA has any backend at all, prefer a **Web app** with a backend-for-frontend: tokens stay
+  on the server and the browser only holds a session cookie.
+</Callout>
+
+## Environment
+
+- **Development**: redirect URIs may use `http://localhost`, `http://127.0.0.1` or `http://[::1]`.
+- **Production**: redirect URIs must use HTTPS (native apps may also use private-use schemes).
+
+Use separate applications for development and production. Each gets its own client ID and
+secret.
+
+## Redirect URIs
+
+AuthaaS compares redirect URIs **exactly**: scheme, host, port, path and query. There are no
+wildcards and no fragments.
+
+- `https://app.example.com/callback` ✓
+- `https://app.example.com/callback/` ✗ (trailing slash is a different URI)
+- `https://*.example.com/callback` ✗ (wildcards are rejected)
+
+All redirect URIs of one application must share the same host (see
+[User identifiers](/docs/concepts/user-identifiers/)). Native apps can use a private-use scheme
+that contains a dot, such as `com.example.notes:/callback`.
+
+**Post-logout redirect URIs** are where users return after signing out of AuthaaS.
+**Allowed CORS origins** are only needed for single-page apps calling the token endpoint from
+the browser.
+
+## Client secrets
+
+For web apps the secret is shown **once**, right after creation. AuthaaS stores only a hash and
+cannot show it again. To replace it, use **Rotate client secret** on the application page. The
+old secret stops working immediately, so deploy the new one first or accept a brief outage.
+
+## Deleting an application
+
+Deleting an application revokes every token and session issued to it. It cannot be undone.

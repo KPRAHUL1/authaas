@@ -1,0 +1,54 @@
+export const metadata = { title: 'Errors' };
+
+# Errors
+
+## OAuth / OIDC errors
+
+Returned on your redirect URI (`?error=...&error_description=...&state=...`) or as JSON from
+the token endpoint.
+
+| Error                                 | Meaning and what to do                                                                                                                        |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `access_denied`                       | The user clicked **Deny** or cancelled. Treat as a cancelled sign-in.                                                                         |
+| `invalid_request`                     | Missing or invalid parameter, e.g. no PKCE or `code_challenge_method=plain`.                                                                  |
+| `unsupported_response_type`           | Only `response_type=code` is supported.                                                                                                       |
+| `invalid_client`                      | Unknown client or wrong client secret (token endpoint, HTTP 401).                                                                             |
+| `invalid_grant`                       | Code expired, already used, wrong `redirect_uri`, or wrong PKCE verifier; or a refresh token that was revoked or reused. Start a new sign-in. |
+| `invalid_scope`                       | A requested scope is not allowed.                                                                                                             |
+| `login_required` / `consent_required` | `prompt=none` was used but the user must interact. Retry without `prompt=none`.                                                               |
+| `slow_down`                           | Too many token requests from one source (HTTP 429). Back off and retry.                                                                       |
+
+## AuthaaS API errors
+
+AuthaaS's own APIs (hosted login and the developer portal) answer with a stable JSON shape:
+
+```json
+{
+  "error": {
+    "code": "rate_limited",
+    "message": "Too many attempts. Please wait and try again.",
+    "requestId": "4f6c2c7e-…"
+  }
+}
+```
+
+`code` is stable and safe to branch on; `message` is safe to show to users. Quote `requestId`
+when contacting support.
+
+| Code                          | HTTP | Meaning                                                       |
+| ----------------------------- | ---- | ------------------------------------------------------------- |
+| `validation_failed`           | 400  | The request body was invalid; `details` lists the fields      |
+| `unauthenticated`             | 401  | Missing, invalid or expired token                             |
+| `forbidden`                   | 403  | Signed in, but your role does not allow this                  |
+| `not_found`                   | 404  | Does not exist, or you are not a member of the organization   |
+| `conflict`                    | 409  | E.g. address already linked, last owner cannot leave          |
+| `rate_limited`                | 429  | Too many attempts; wait and retry                             |
+| `interaction_expired`         | 400  | The sign-in page timed out; start again from the app          |
+| `challenge_invalid`           | 400  | The passkey challenge expired or was already used             |
+| `passkey_verification_failed` | 400  | The passkey signature could not be verified                   |
+| `passkey_not_recognized`      | 400  | Unknown or removed passkey                                    |
+| `otp_invalid`                 | 400  | Wrong or expired one-time code                                |
+| `account_disabled`            | 403  | The account is disabled                                       |
+| `last_passkey`                | 409  | Add another passkey before removing the last one              |
+| `consent_required`            | 400  | Consent must be approved on the consent screen                |
+| `internal_error`              | 500  | Unexpected error; retry, and contact support with `requestId` |

@@ -1,0 +1,42 @@
+export const metadata = { title: 'Documentation' };
+
+# AuthaaS documentation
+
+AuthaaS adds passwordless sign-in to your web and mobile apps. Your users sign in with a
+**passkey** (fingerprint, face or screen lock) on our hosted login page, and your app receives a
+standard **OpenID Connect** result. You never store a password, a biometric or a private key.
+
+<Callout type="tip">
+  New here? The [Quickstart](/docs/quickstart/) gets a Node.js app signing users in with a passkey
+  in a few minutes.
+</Callout>
+
+## What you get
+
+- **Hosted login** on a fixed auth domain: sign-in, passkey-first sign-up, consent and account
+  recovery. No UI to build.
+- **Standard OpenID Connect**: Authorization Code with PKCE (S256), discovery, JWKS, UserInfo,
+  refresh-token rotation, revocation and logout. Use our [Node SDK](/docs/reference/sdk-node/)
+  or any certified OIDC library.
+- **A developer portal** to register applications, manage client secrets, invite teammates with
+  roles, see who signed in and review the audit log.
+- **Privacy built in**: each organization sees a different user identifier for the same
+  person, and apps receive an email address only after the user consents.
+
+## How the pieces fit
+
+| Piece            | Where it lives               | What it does                                            |
+| ---------------- | ---------------------------- | ------------------------------------------------------- |
+| Auth domain      | `https://auth.example.com`   | Hosted login pages and the OIDC issuer (`/oidc`)        |
+| Developer portal | `https://portal.example.com` | Organizations, applications, members, audit log         |
+| Your application | Your servers                 | Redirects to login, exchanges the code, keeps a session |
+
+When running AuthaaS locally the auth domain is `http://localhost:3001` and the portal is
+`http://localhost:3000`.
+
+## Where to go next
+
+- [How sign-in works](/docs/concepts/how-it-works/): the redirect flow, step by step.
+- [Register an application](/docs/guides/register-app/): web, single-page and native apps.
+- [Node.js and Express](/docs/guides/express/) or [Next.js](/docs/guides/nextjs/) guides.
+- [OIDC endpoints](/docs/reference/oidc/) and [Errors](/docs/reference/errors/) reference.

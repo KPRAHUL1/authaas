@@ -1,0 +1,92 @@
+export const metadata = { title: 'Next.js' };
+
+# Next.js (App Router)
+
+Run the flow in **route handlers** on the server and keep tokens in an encrypted, `HttpOnly`
+cookie. Register a **Web app** with redirect URI `https://your-app/auth/callback`.
+
+## Encrypted cookie helpers
+
+```ts title="lib/session.ts"
+import 'server-only';
+import { createHash } from 'node:crypto';
+import { EncryptJWT, jwtDecrypt } from 'jose';
+import { cookies } from 'next/headers';
+
+const key = () => createHash('sha256').update(process.env.SESSION_SECRET!).digest();
+
+export async function setCookie(name: string, value: object, maxAge: number) {
+  const sealed = await new EncryptJWT({ ...value })
+    .setProtectedHeader({ alg: 'dir', enc: 'A256GCM' })
+    .setExpirationTime(`${maxAge}s`)
+    .encrypt(key());
+  (await cookies()).set(name, sealed, {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'lax',
+    path: '/',
+    maxAge,
+  });
+}
+
+export async function getCookie<T>(name: string): Promise<T | null> {
+  const raw = (await cookies()).get(name)?.value;
+  if (!raw) return null;
+  try {
+    return (await jwtDecrypt(raw, key())).payload as T;
+  } catch {
+    return null;
+  }
+}
+```
+
+## Login and callback
+
+```ts title="app/auth/login/route.ts"
+import { redirect } from 'next/navigation';
+import { auth } from '@/lib/auth'; // a memoized createAuthClient(...) as in the Express guide
+import { setCookie } from '@/lib/session';
+
+export async function GET() {
+  const { url, transaction } = await (await auth()).startLogin();
+  await setCookie('login', transaction, 600);
+  redirect(url);
+}
+```
+
+```ts title="app/auth/callback/route.ts"
+import type { LoginTransaction } from '@authaas/sdk-node';
+import { redirect } from 'next/navigation';
+import type { NextRequest } from 'next/server';
+import { auth } from '@/lib/auth';
+import { getCookie, setCookie } from '@/lib/session';
+
+export async function GET(req: NextRequest) {
+  const transaction = await getCookie<LoginTransaction>('login');
+  if (!transaction) redirect('/');
+  // Use your public origin: behind a load balancer req.url may carry an internal host.
+  const url = new URL(req.nextUrl.pathname + req.nextUrl.search, process.env.APP_ORIGIN);
+  const tokens = await (await auth()).finishLogin(url, transaction);
+  await setCookie('session', { sub: tokens.sub, idToken: tokens.idToken }, 60 * 60 * 8);
+  redirect('/dashboard');
+}
+```
+
+## Reading the session in a Server Component
+
+```tsx title="app/dashboard/page.tsx"
+import { redirect } from 'next/navigation';
+import { getCookie } from '@/lib/session';
+
+export default async function Dashboard() {
+  const session = await getCookie<{ sub: string }>('session');
+  if (!session) redirect('/auth/login');
+  return <h1>Signed in as {session.sub}</h1>;
+}
+```
+
+## Logout
+
+Make logout a `POST` route handler that clears your cookie and redirects to
+`(await auth()).logoutUrl(idToken, origin + '/')`. Using `POST` stops other sites from signing
+your users out with a link.

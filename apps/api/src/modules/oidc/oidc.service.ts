@@ -16,7 +16,7 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
 const page = (title: string, body: string) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(title)}</title>
-<style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f7f9;color:#111}
+<style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#fff;color:#111}
 main{background:#fff;padding:32px;border-radius:12px;box-shadow:0 1px 3px #0002;max-width:380px;width:calc(100% - 32px)}
 button{font:inherit;padding:10px 16px;border-radius:8px;border:0;background:#2b59ff;color:#fff;cursor:pointer;width:100%}</style>
 </head><body><main><h1 style="font-size:20px">${escapeHtml(title)}</h1>${body}</main></body></html>`;

@@ -1,0 +1,42 @@
+export const metadata = { title: 'Security model' };
+
+# Security model
+
+What AuthaaS protects against, how, and what remains your responsibility.
+
+## Threats and controls
+
+| Threat                      | Control                                                                               |
+| --------------------------- | ------------------------------------------------------------------------------------- |
+| Phishing                    | Passkeys are bound to the auth domain (origin and RP ID checked on every ceremony)    |
+| Stolen passwords            | There are none                                                                        |
+| Code interception           | PKCE S256, exact redirect matching, 60-second single-use codes                        |
+| Replay                      | Single-use challenges, codes and one-time codes, consumed atomically                  |
+| CSRF and login CSRF         | `state`, `nonce`, interaction cookies bound to the browser that started sign-in       |
+| Token theft                 | Short access tokens, refresh rotation with reuse detection, no tokens in URLs or logs |
+| Brute force                 | Rate limits per IP, address and client; 5-attempt limit on one-time codes             |
+| Account enumeration         | Recovery responds identically for registered and unknown addresses                    |
+| Cross-tenant access         | Membership check on every organization route; non-members get `404`                   |
+| Privilege escalation        | Roles enforced server-side; only Owners manage the Owner role                         |
+| Cross-company user tracking | Pairwise `sub` per organization; email only with consent                              |
+| Key compromise              | Signing keys encrypted with KMS; rotation keeps old keys published until expiry       |
+
+## Shared responsibility
+
+| AuthaaS                                     | Your application                                        |
+| ------------------------------------------- | ------------------------------------------------------- |
+| Verifying passkeys and running hosted login | Keeping your client secret secret                       |
+| Issuing and signing tokens correctly        | Validating `state` and the ID token (the SDK does this) |
+| Protecting user accounts and recovery       | Your own session security (HttpOnly, Secure cookies)    |
+| Tenant isolation inside AuthaaS             | Authorization inside your product, keyed by `sub`       |
+| Audit log of identity events                | Logging and monitoring of your own app                  |
+
+## Data we hold
+
+User display names (optional), passkey public keys and metadata, verified recovery contacts,
+memberships, consent decisions, sessions and audit events. No passwords, biometrics or passkey
+private keys.
+
+## Reporting a vulnerability
+
+See [Security → Report a vulnerability](/security/#disclosure).
