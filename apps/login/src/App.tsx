@@ -489,13 +489,54 @@ function Card({
 }) {
   return (
     <div className={ui.page}>
+      {/* Engineering-paper grid and a soft cobalt glow behind the card. */}
+      <div
+        aria-hidden
+        className="absolute inset-0 bg-[linear-gradient(to_right,rgb(11_13_18/0.045)_1px,transparent_1px),linear-gradient(to_bottom,rgb(11_13_18/0.045)_1px,transparent_1px)] bg-[size:44px_44px] [mask-image:radial-gradient(ellipse_60%_55%_at_50%_45%,black_30%,transparent_100%)]"
+      />
+      <div
+        aria-hidden
+        className="absolute top-1/2 left-1/2 h-[34rem] w-[34rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(closest-side,rgb(31_75_255/0.12),transparent)]"
+      />
       <main className={ui.card}>
-        <header className="mb-2">
-          <h1 className={ui.title}>{title}</h1>
-          {subtitle && <p className={ui.subtitle}>by {subtitle}</p>}
-        </header>
-        {children}
-        <footer className={ui.footer}>Secured by AuthaaS · {window.location.host}</footer>
+        <div
+          className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-ink"
+          aria-hidden
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="h-5 w-5"
+            fill="none"
+            stroke="white"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          >
+            <circle cx="12" cy="10" r="3.2" />
+            <path d="M12 13.2V19M9.5 16.5h5" />
+          </svg>
+        </div>
+        {/* Re-keyed per step so each step slides in. */}
+        <div key={title} className="animate-step flex flex-col gap-3">
+          <header className="mb-2">
+            <h1 className={ui.title}>{title}</h1>
+            {subtitle && <p className={ui.subtitle}>by {subtitle}</p>}
+          </header>
+          {children}
+        </div>
+        <footer className={ui.footer}>
+          <svg
+            viewBox="0 0 24 24"
+            className="h-3.5 w-3.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            aria-hidden
+          >
+            <rect x="5" y="11" width="14" height="9" rx="2" />
+            <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+          </svg>
+          Secured by AuthaaS · {window.location.host}
+        </footer>
       </main>
     </div>
   );

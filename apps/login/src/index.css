@@ -1,1 +1,49 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/bricolage-grotesque';
+@import '@fontsource-variable/hanken-grotesk';
+
+/* Same design language as the website and portal. Fonts are bundled (CSP: 'self' only). */
+@theme {
+  --font-display: 'Bricolage Grotesque Variable', ui-sans-serif, sans-serif;
+  --font-sans: 'Hanken Grotesk Variable', ui-sans-serif, sans-serif;
+
+  --color-ink: #0b0d12;
+  --color-ink-soft: #4a505c;
+  --color-line: #e7e8ec;
+  --color-cobalt: #1f4bff;
+  --color-cobalt-wash: #eef2ff;
+  --color-amber: #ffb020;
+
+  --animate-card: card-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-step: step-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+
+  @keyframes card-in {
+    from {
+      opacity: 0;
+      transform: translateY(18px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes step-in {
+    from {
+      opacity: 0;
+      transform: translateX(12px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

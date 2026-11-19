@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { Reveal, WordReveal } from '@/components/motion';
 
 export function Section({
   children,
@@ -11,14 +12,19 @@ export function Section({
   id?: string;
 }) {
   return (
-    <section id={id} className={`mx-auto max-w-6xl px-4 py-20 ${className}`}>
+    <section id={id} className={`mx-auto max-w-6xl px-5 py-24 ${className}`}>
       {children}
     </section>
   );
 }
 
 export function Eyebrow({ children }: { children: ReactNode }) {
-  return <p className="text-sm font-semibold tracking-wide text-blue-600 uppercase">{children}</p>;
+  return (
+    <p className="inline-flex items-center gap-2 font-mono text-[12px] tracking-[0.18em] text-cobalt uppercase">
+      <span className="h-px w-6 bg-cobalt" />
+      {children}
+    </p>
+  );
 }
 
 export function SectionTitle({
@@ -33,13 +39,13 @@ export function SectionTitle({
   center?: boolean;
 }) {
   return (
-    <div className={`max-w-2xl ${center ? 'mx-auto text-center' : ''}`}>
+    <Reveal className={`max-w-2xl ${center ? 'mx-auto text-center' : ''}`}>
       {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
-      <h2 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">
+      <h2 className="mt-4 font-display text-4xl leading-[1.05] font-semibold tracking-tight text-ink sm:text-5xl">
         {title}
       </h2>
-      {lead && <p className="mt-4 text-lg leading-relaxed text-slate-600">{lead}</p>}
-    </div>
+      {lead && <p className="mt-5 text-lg leading-relaxed text-ink-soft">{lead}</p>}
+    </Reveal>
   );
 }
 
@@ -53,13 +59,23 @@ export function PageHero({
   lead: string;
 }) {
   return (
-    <div className="border-b border-slate-100">
-      <div className="mx-auto max-w-6xl px-4 pt-20 pb-14">
-        <Eyebrow>{eyebrow}</Eyebrow>
-        <h1 className="mt-3 max-w-3xl text-4xl font-semibold tracking-tight text-slate-900 sm:text-5xl">
-          {title}
-        </h1>
-        <p className="mt-5 max-w-2xl text-lg leading-relaxed text-slate-600">{lead}</p>
+    <div className="grain relative overflow-hidden border-b border-line">
+      <div className="bg-grid absolute inset-0" aria-hidden />
+      <div
+        className="absolute -top-40 right-[-10%] h-[28rem] w-[28rem] rounded-full bg-cobalt/10 blur-3xl"
+        aria-hidden
+      />
+      <div className="relative mx-auto max-w-6xl px-5 pt-24 pb-20">
+        <Reveal y={10}>
+          <Eyebrow>{eyebrow}</Eyebrow>
+        </Reveal>
+        <WordReveal
+          text={title}
+          className="mt-5 max-w-4xl font-display text-5xl leading-[1.02] font-semibold tracking-tight text-ink sm:text-6xl lg:text-7xl"
+        />
+        <Reveal delay={0.35}>
+          <p className="mt-7 max-w-2xl text-lg leading-relaxed text-ink-soft sm:text-xl">{lead}</p>
+        </Reveal>
       </div>
     </div>
   );
@@ -69,18 +85,25 @@ export function FeatureCard({
   title,
   children,
   icon,
+  className = '',
 }: {
   title: string;
   children: ReactNode;
   icon: ReactNode;
+  className?: string;
 }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-6 transition hover:border-slate-300 hover:shadow-sm">
-      <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+    <div
+      className={`group relative h-full overflow-hidden rounded-3xl border border-line bg-white p-7 transition duration-500 hover:-translate-y-1 hover:border-cobalt/40 hover:shadow-[0_24px_60px_-24px_rgb(31_75_255/0.35)] ${className}`}
+    >
+      <div className="absolute -top-24 -right-24 h-48 w-48 rounded-full bg-cobalt/0 blur-2xl transition duration-700 group-hover:bg-cobalt/15" />
+      <div className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-ink text-white transition duration-500 group-hover:bg-cobalt">
         {icon}
       </div>
-      <h3 className="mt-4 text-lg font-semibold text-slate-900">{title}</h3>
-      <p className="mt-2 leading-relaxed text-slate-600">{children}</p>
+      <h3 className="relative mt-6 font-display text-xl font-semibold tracking-tight text-ink">
+        {title}
+      </h3>
+      <p className="relative mt-2.5 leading-relaxed text-ink-soft">{children}</p>
     </div>
   );
 }
@@ -96,16 +119,24 @@ export function ButtonLink({
 }) {
   const cls =
     variant === 'primary'
-      ? 'bg-blue-600 text-white hover:bg-blue-700'
-      : 'border border-slate-300 text-slate-800 hover:bg-slate-50';
-  const className = `inline-flex items-center justify-center rounded-lg px-5 py-3 font-medium ${cls}`;
+      ? 'bg-ink text-white hover:bg-cobalt shadow-[0_10px_30px_-10px_rgb(11_13_18/0.5)] hover:shadow-[0_14px_36px_-10px_rgb(31_75_255/0.6)]'
+      : 'border border-line bg-white text-ink hover:border-ink/30';
+  const className = `group inline-flex items-center justify-center gap-1.5 rounded-full px-6 py-3.5 font-medium transition duration-300 ${cls}`;
+  const inner = (
+    <>
+      {children}
+      <span className="inline-block transition-transform duration-300 group-hover:translate-x-1">
+        →
+      </span>
+    </>
+  );
   return href.startsWith('/') ? (
     <Link href={href} className={className}>
-      {children}
+      {inner}
     </Link>
   ) : (
     <a href={href} className={className}>
-      {children}
+      {inner}
     </a>
   );
 }
