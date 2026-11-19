@@ -55,3 +55,15 @@ export const otpCodeSchema = z.object({ code: z.string().regex(/^\d{6}$/) });
 export const signupStartSchema = z.object({
   displayName: z.string().trim().min(1).max(64).optional(),
 });
+
+export const memberRoleSchema = z.enum(['OWNER', 'ADMIN', 'MEMBER']);
+export type MemberRoleInput = z.infer<typeof memberRoleSchema>;
+
+export const inviteMemberSchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(254),
+  role: memberRoleSchema,
+});
+
+export const changeRoleSchema = z.object({ role: memberRoleSchema });
+
+export const acceptInvitationSchema = z.object({ token: z.string().min(20).max(200) });

@@ -4,6 +4,9 @@ import { IdentityModule } from '../identity/index.js';
 import { KeysModule } from '../keys/index.js';
 import { ApplicationService } from './application.service.js';
 import { AccessTokenGuard, OrgMemberGuard } from './guards.js';
+import { RolesGuard } from './permissions.js';
+import { InvitationsController, TeamController } from './team.controllers.js';
+import { TeamService } from './team.service.js';
 import {
   ApplicationsController,
   MeController,
@@ -13,7 +16,13 @@ import {
 /** Management API used by the developer portal. */
 @Module({
   imports: [ConsentModule, IdentityModule, KeysModule],
-  controllers: [MeController, OrganizationsController, ApplicationsController],
-  providers: [ApplicationService, AccessTokenGuard, OrgMemberGuard],
+  controllers: [
+    MeController,
+    OrganizationsController,
+    ApplicationsController,
+    TeamController,
+    InvitationsController,
+  ],
+  providers: [ApplicationService, TeamService, AccessTokenGuard, OrgMemberGuard, RolesGuard],
 })
 export class ManagementModule {}

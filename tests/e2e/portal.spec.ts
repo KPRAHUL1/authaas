@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { mailSentBy, otpFrom } from './mail.js';
 
 const PORTAL = process.env.PORTAL_ORIGIN ?? 'http://localhost:3000';
 
@@ -64,4 +65,66 @@ test('developer signs up, creates an organization and registers an application',
   await page.getByRole('link', { name: 'Account' }).click();
   await expect(page.getByRole('heading', { name: 'Passkeys' })).toBeVisible();
   await expect(page.getByText('No recovery method')).toBeVisible();
+});
+
+test('an owner invites a teammate, who joins as a read-only member', async ({ browser }) => {
+  const ownerPage = await browser.newPage();
+  await withPasskeyDevice(ownerPage);
+  await ownerPage.goto(PORTAL);
+  await ownerPage.click('#portal-login');
+  await ownerPage.getByRole('button', { name: 'Create an account' }).click();
+  await ownerPage.getByLabel('Name').fill('Olivia Owner');
+  await ownerPage.getByRole('button', { name: 'Create a passkey' }).click();
+  await ownerPage.getByRole('button', { name: 'Skip for now' }).click();
+  await ownerPage.getByLabel('New organization').fill('Team Co');
+  await ownerPage.getByRole('button', { name: 'Create organization' }).click();
+  await ownerPage.getByRole('link', { name: 'Members' }).click();
+
+  const bobEmail = `bob.${Date.now()}@example.com`;
+  await ownerPage.getByLabel('Email').fill(bobEmail);
+  await ownerPage.getByLabel('Role').selectOption('MEMBER');
+  const invite = await mailSentBy(bobEmail, () =>
+    ownerPage.getByRole('button', { name: 'Send invitation' }).click(),
+  );
+  const link = invite.match(/https?:\/\/\S+\/invitations\/accept\?token=[\w-]+/)![0];
+  await expect(ownerPage.getByRole('cell', { name: bobEmail })).toBeVisible();
+
+  // Bob: new browser, not signed in. The link survives the detour through sign-up.
+  const bobContext = await browser.newContext();
+  const bob = await bobContext.newPage();
+  await withPasskeyDevice(bob);
+  await bob.goto(link);
+  await bob.getByRole('button', { name: 'Create an account' }).click();
+  await bob.getByLabel('Name').fill('Bob Builder');
+  await bob.getByRole('button', { name: 'Create a passkey' }).click();
+  await bob.getByLabel('Email address').fill(bobEmail);
+  const code = otpFrom(
+    await mailSentBy(bobEmail, () => bob.getByRole('button', { name: 'Send code' }).click()),
+  );
+  await bob.getByLabel('Code').fill(code);
+  await bob.getByRole('button', { name: 'Verify' }).click();
+  await bob.getByRole('button', { name: 'Continue' }).click();
+
+  await expect(bob.getByRole('heading', { name: 'Join an organization' })).toBeVisible();
+  await bob.getByRole('button', { name: 'Accept invitation' }).click();
+  await expect(bob.getByRole('heading', { name: /Team Co/ })).toBeVisible();
+  await expect(bob.getByText('You have read-only access.')).toBeVisible();
+  await expect(bob.getByRole('button', { name: 'Create application' })).toHaveCount(0);
+
+  // The same link cannot be used again.
+  await bob.goto(link);
+  await bob.getByRole('button', { name: 'Accept invitation' }).click();
+  await expect(
+    bob.getByRole('alert').filter({ hasText: 'invalid, expired or already used' }),
+  ).toBeVisible();
+
+  // Owner sees Bob as a member and can promote him.
+  await ownerPage.reload();
+  const row = ownerPage.getByRole('row', { name: /Bob Builder/ });
+  await row.getByLabel('Role for Bob Builder').selectOption('ADMIN');
+  await expect(row.getByLabel('Role for Bob Builder')).toHaveValue('ADMIN');
+  await bob.goto(`${PORTAL}/`);
+  await bob.getByRole('link', { name: 'Team Co' }).click();
+  await expect(bob.getByRole('button', { name: 'Create application' })).toBeVisible();
+  await bobContext.close();
 });

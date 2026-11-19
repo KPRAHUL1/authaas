@@ -47,7 +47,7 @@ export async function createTestApp() {
     async reset() {
       await prisma.$executeRawUnsafe(`TRUNCATE TABLE users, organizations, applications, oidc_payloads,
         audit_events, memberships, organization_users, passkey_credentials, verified_contacts,
-        user_consents CASCADE`);
+        user_consents, invitations CASCADE`);
       await redis.flushdb();
       sent.length = 0;
     },

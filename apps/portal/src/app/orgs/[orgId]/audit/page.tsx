@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { api, type AuditEvent, type Organization } from '@/lib/api';
+import { OrgHeader } from '@/components/org-tabs';
 import { ui } from '@/lib/ui';
 
 export default async function AuditPage({
@@ -20,24 +21,7 @@ export default async function AuditPage({
 
   return (
     <>
-      <p className={ui.crumbs}>
-        <Link className={ui.a} href="/">
-          Organizations
-        </Link>{' '}
-        /
-      </p>
-      <h1 className={ui.h1}>{org.name}</h1>
-      <nav className={ui.tabs}>
-        <Link className={ui.tab} href={`/orgs/${orgId}`}>
-          Applications
-        </Link>
-        <Link className={ui.tab} href={`/orgs/${orgId}/users`}>
-          Users
-        </Link>
-        <Link href={`/orgs/${orgId}/audit`} className={ui.tabActive}>
-          Audit log
-        </Link>
-      </nav>
+      <OrgHeader orgId={orgId} name={org.name} role={org.role} active="audit" />
       {events.length === 0 ? (
         <p className={ui.muted}>No events.</p>
       ) : (

@@ -1,5 +1,5 @@
-import Link from 'next/link';
 import { api, type Organization, type OrgUser } from '@/lib/api';
+import { OrgHeader } from '@/components/org-tabs';
 import { ui } from '@/lib/ui';
 
 export default async function UsersPage({ params }: { params: Promise<{ orgId: string }> }) {
@@ -10,24 +10,7 @@ export default async function UsersPage({ params }: { params: Promise<{ orgId: s
   ]);
   return (
     <>
-      <p className={ui.crumbs}>
-        <Link className={ui.a} href="/">
-          Organizations
-        </Link>{' '}
-        /
-      </p>
-      <h1 className={ui.h1}>{org.name}</h1>
-      <nav className={ui.tabs}>
-        <Link className={ui.tab} href={`/orgs/${orgId}`}>
-          Applications
-        </Link>
-        <Link href={`/orgs/${orgId}/users`} className={ui.tabActive}>
-          Users
-        </Link>
-        <Link className={ui.tab} href={`/orgs/${orgId}/audit`}>
-          Audit log
-        </Link>
-      </nav>
+      <OrgHeader orgId={orgId} name={org.name} role={org.role} active="users" />
       <p className={ui.muted}>
         People who signed in to your applications. Each is identified by a pairwise subject that is
         unique to your organization.

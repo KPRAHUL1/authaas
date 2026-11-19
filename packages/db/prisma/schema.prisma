@@ -105,14 +105,17 @@ model Organization {
   memberships  Membership[]
   applications Application[]
   users        OrganizationUser[]
+  invitations  Invitation[]
 
   @@map("organizations")
 }
 
+/// OWNER: everything incl. managing owners. ADMIN: apps, secrets, invitations, members.
+/// MEMBER: read-only. Enforced server-side (management/permissions.ts).
 enum MemberRole {
   OWNER
   ADMIN
-  DEVELOPER
+  MEMBER
 }
 
 /// Portal access: which users administer which organizations.
@@ -129,6 +132,28 @@ model Membership {
   @@unique([organizationId, userId])
   @@index([userId])
   @@map("memberships")
+}
+
+/// Single-use invitation to join an organization. Only the token's hash is stored, and it
+/// can be accepted only by a user who has verified `email` on their account.
+model Invitation {
+  id             String     @id @default(uuid()) @db.Uuid
+  organizationId String     @db.Uuid
+  /// Lower-cased.
+  email          String
+  role           MemberRole
+  tokenHash      String     @unique
+  invitedById    String     @db.Uuid
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  acceptedById   String?    @db.Uuid
+  revokedAt      DateTime?
+  createdAt      DateTime   @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("invitations")
 }
 
 /// End users who have signed in to at least one of the organization's applications.

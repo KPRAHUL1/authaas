@@ -1,12 +1,13 @@
 import type { LoginTransaction } from '@authaas/sdk-node';
 import { redirect } from 'next/navigation';
 import type { NextRequest } from 'next/server';
+import { safeReturnTo } from '@/lib/return-to';
 import { authClient } from '@/lib/auth';
 import { env } from '@/lib/env';
 import { loginStore, sessionStore } from '@/lib/session';
 
 export async function GET(req: NextRequest) {
-  const transaction = await loginStore.get<LoginTransaction>();
+  const transaction = await loginStore.get<LoginTransaction & { returnTo?: string }>();
   await loginStore.clear();
   if (!transaction) redirect('/');
 
@@ -30,5 +31,5 @@ export async function GET(req: NextRequest) {
     return new Response('Sign-in failed. Please try again from the start.', { status: 400 });
   }
   await sessionStore.set(session);
-  redirect('/');
+  redirect(safeReturnTo(transaction.returnTo));
 }

@@ -82,6 +82,22 @@ export interface Contact {
   value: string;
   verifiedAt: string;
 }
+export type Role = 'OWNER' | 'ADMIN' | 'MEMBER';
+export interface Member {
+  id: string;
+  userId: string;
+  displayName: string | null;
+  email: string | null;
+  role: Role;
+  joinedAt: string;
+}
+export interface Invitation {
+  id: string;
+  email: string;
+  role: Role;
+  expiresAt: string;
+  createdAt: string;
+}
 export interface ConnectedApp {
   clientId: string;
   application: string;

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { createApplication } from '@/app/actions';
 import { CreateApplicationForm } from '@/components/forms';
 import { api, type Application, type Organization } from '@/lib/api';
+import { OrgHeader } from '@/components/org-tabs';
 import { ui } from '@/lib/ui';
 
 export default async function OrganizationPage({ params }: { params: Promise<{ orgId: string }> }) {
@@ -13,24 +14,7 @@ export default async function OrganizationPage({ params }: { params: Promise<{ o
 
   return (
     <>
-      <p className={ui.crumbs}>
-        <Link className={ui.a} href="/">
-          Organizations
-        </Link>{' '}
-        /
-      </p>
-      <h1 className={ui.h1}>{org.name}</h1>
-      <nav className={ui.tabs}>
-        <Link href={`/orgs/${orgId}`} className={ui.tabActive}>
-          Applications
-        </Link>
-        <Link className={ui.tab} href={`/orgs/${orgId}/users`}>
-          Users
-        </Link>
-        <Link className={ui.tab} href={`/orgs/${orgId}/audit`}>
-          Audit log
-        </Link>
-      </nav>
+      <OrgHeader orgId={orgId} name={org.name} role={org.role} active="applications" />
       {apps.length === 0 ? (
         <p className={ui.muted}>No applications yet.</p>
       ) : (
@@ -61,7 +45,13 @@ export default async function OrganizationPage({ params }: { params: Promise<{ o
           </tbody>
         </table>
       )}
-      <CreateApplicationForm action={createApplication.bind(null, orgId)} />
+      {org.role === 'MEMBER' ? (
+        <p className={ui.muted}>
+          You have read-only access. Ask an admin to register or change applications.
+        </p>
+      ) : (
+        <CreateApplicationForm action={createApplication.bind(null, orgId)} />
+      )}
     </>
   );
 }

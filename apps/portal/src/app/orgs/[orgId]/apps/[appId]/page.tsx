@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { deleteApplication, rotateSecret, updateApplication } from '@/app/actions';
 import { ApplicationSettingsForm, ConfirmButton, RotateSecretButton } from '@/components/forms';
-import { api, type Application } from '@/lib/api';
+import { api, type Application, type Organization } from '@/lib/api';
 import { env } from '@/lib/env';
 import { ui } from '@/lib/ui';
 
@@ -11,7 +11,11 @@ export default async function ApplicationPage({
   params: Promise<{ orgId: string; appId: string }>;
 }) {
   const { orgId, appId } = await params;
-  const app = await api<Application>(`/v1/organizations/${orgId}/applications/${appId}`);
+  const [app, org] = await Promise.all([
+    api<Application>(`/v1/organizations/${orgId}/applications/${appId}`),
+    api<Organization>(`/v1/organizations/${orgId}`),
+  ]);
+  const canManage = org.role !== 'MEMBER';
 
   return (
     <>
@@ -56,32 +60,40 @@ const auth = await createAuthClient({
   clientId: '${app.clientId}',${app.hasSecret ? `\n  clientSecret: process.env.AUTHAAS_CLIENT_SECRET,` : ''}
   redirectUri: '${app.redirectUris[0] ?? 'https://your-app/callback'}',
 });`}</pre>
-        {app.hasSecret && <RotateSecretButton action={rotateSecret.bind(null, orgId, appId)} />}
+        {canManage && app.hasSecret && (
+          <RotateSecretButton action={rotateSecret.bind(null, orgId, appId)} />
+        )}
       </section>
 
-      <ApplicationSettingsForm
-        action={updateApplication.bind(null, orgId, appId)}
-        defaults={{
-          name: app.name,
-          redirectUris: app.redirectUris,
-          postLogoutRedirectUris: app.postLogoutRedirectUris,
-          allowedOrigins: app.allowedOrigins,
-        }}
-      />
-
-      <section className={ui.cardStack}>
-        <h2 className={ui.h2}>Danger zone</h2>
-        <p className={ui.muted}>
-          Deleting an application revokes every token and session issued to it.
-        </p>
-        <div>
-          <ConfirmButton
-            action={deleteApplication.bind(null, orgId, appId)}
-            label="Delete application"
-            confirm={`Delete ${app.name}? This cannot be undone.`}
+      {canManage ? (
+        <>
+          <ApplicationSettingsForm
+            action={updateApplication.bind(null, orgId, appId)}
+            defaults={{
+              name: app.name,
+              redirectUris: app.redirectUris,
+              postLogoutRedirectUris: app.postLogoutRedirectUris,
+              allowedOrigins: app.allowedOrigins,
+            }}
           />
-        </div>
-      </section>
+
+          <section className={ui.cardStack}>
+            <h2 className={ui.h2}>Danger zone</h2>
+            <p className={ui.muted}>
+              Deleting an application revokes every token and session issued to it.
+            </p>
+            <div>
+              <ConfirmButton
+                action={deleteApplication.bind(null, orgId, appId)}
+                label="Delete application"
+                confirm={`Delete ${app.name}? This cannot be undone.`}
+              />
+            </div>
+          </section>
+        </>
+      ) : (
+        <p className={ui.muted}>You have read-only access to this application.</p>
+      )}
     </>
   );
 }

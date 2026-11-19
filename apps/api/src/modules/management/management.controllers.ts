@@ -31,6 +31,7 @@ import { ConsentService } from '../consent/index.js';
 import { OtpService, UserService } from '../identity/index.js';
 import { ApplicationService, toApplicationView } from './application.service.js';
 import { AccessTokenGuard, OrgMemberGuard } from './guards.js';
+import { RequireRole, RolesGuard } from './permissions.js';
 
 const userId = (req: Request) => req.auth!.userId;
 const orgId = (req: Request) => req.membership!.organizationId;
@@ -323,7 +324,7 @@ export class OrganizationsController {
 // ─── Applications ────────────────────────────────────────────────────────────
 
 @Controller('v1/organizations/:orgId/applications')
-@UseGuards(AccessTokenGuard, OrgMemberGuard)
+@UseGuards(AccessTokenGuard, OrgMemberGuard, RolesGuard)
 export class ApplicationsController {
   constructor(
     private readonly apps: ApplicationService,
@@ -335,6 +336,7 @@ export class ApplicationsController {
     return (await this.apps.list(orgId(req))).map(toApplicationView);
   }
 
+  @RequireRole('ADMIN')
   @Post()
   async create(@Req() req: Request, @Body() body: unknown) {
     const { app, clientSecret } = await this.apps.create(
@@ -350,6 +352,7 @@ export class ApplicationsController {
     return toApplicationView(await this.apps.get(orgId(req), id));
   }
 
+  @RequireRole('ADMIN')
   @Patch(':id')
   async update(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
     const app = await this.apps.update(orgId(req), id, parse(updateApplicationSchema, body));
@@ -357,6 +360,7 @@ export class ApplicationsController {
     return toApplicationView(app);
   }
 
+  @RequireRole('ADMIN')
   @Post(':id/rotate-secret')
   @HttpCode(200)
   async rotateSecret(@Req() req: Request, @Param('id') id: string) {
@@ -365,6 +369,7 @@ export class ApplicationsController {
     return { ...toApplicationView(app), clientSecret };
   }
 
+  @RequireRole('ADMIN')
   @Delete(':id')
   @HttpCode(204)
   async remove(@Req() req: Request, @Param('id') id: string) {

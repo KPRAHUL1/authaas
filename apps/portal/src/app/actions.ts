@@ -156,3 +156,81 @@ export async function revokeSession(id: string) {
   await api(`/v1/me/sessions/${id}`, { method: 'DELETE' });
   revalidatePath('/account');
 }
+
+// ─── Team ────────────────────────────────────────────────────────────────────
+
+export async function inviteMember(
+  orgId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  try {
+    await api(`/v1/organizations/${orgId}/invitations`, {
+      method: 'POST',
+      body: {
+        email: String(formData.get('email') ?? ''),
+        role: String(formData.get('role') ?? ''),
+      },
+    });
+    revalidatePath(`/orgs/${orgId}/members`);
+    return { ok: true };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+export async function revokeInvitation(orgId: string, invitationId: string) {
+  await api(`/v1/organizations/${orgId}/invitations/${invitationId}`, { method: 'DELETE' });
+  revalidatePath(`/orgs/${orgId}/members`);
+}
+
+export async function changeMemberRole(
+  orgId: string,
+  membershipId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  try {
+    await api(`/v1/organizations/${orgId}/members/${membershipId}`, {
+      method: 'PATCH',
+      body: { role: String(formData.get('role') ?? '') },
+    });
+    revalidatePath(`/orgs/${orgId}/members`);
+    return { ok: true };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+export async function removeMember(
+  orgId: string,
+  membershipId: string,
+  leaving: boolean,
+): Promise<ActionState> {
+  try {
+    await api(`/v1/organizations/${orgId}/members/${membershipId}`, { method: 'DELETE' });
+  } catch (err) {
+    return failure(err);
+  }
+  if (leaving) redirect('/');
+  revalidatePath(`/orgs/${orgId}/members`);
+  return { ok: true };
+}
+
+export async function acceptInvitation(
+  token: string,
+  _prev: ActionState,
+  _formData: FormData,
+): Promise<ActionState> {
+  let orgId: string;
+  try {
+    const res = await api<{ organization: { id: string } }>('/v1/invitations/accept', {
+      method: 'POST',
+      body: { token },
+    });
+    orgId = res.organization.id;
+  } catch (err) {
+    return failure(err);
+  }
+  redirect(`/orgs/${orgId}`);
+}
