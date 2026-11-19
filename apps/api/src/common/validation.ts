@@ -1,16 +1,16 @@
 import { ErrorCodes } from '@authaas/shared';
-import type { ZodType, ZodTypeDef } from 'zod';
+import { z, type ZodType } from 'zod';
 import { AppError } from './errors.js';
 
 /** Parses untrusted input against a schema, throwing a 400 with field-level details. */
-export function parse<T>(schema: ZodType<T, ZodTypeDef, unknown>, input: unknown): T {
+export function parse<S extends ZodType>(schema: S, input: unknown): z.output<S> {
   const result = schema.safeParse(input);
   if (!result.success) {
     throw new AppError(
       ErrorCodes.VALIDATION_FAILED,
       'Invalid request',
       400,
-      result.error.flatten(),
+      z.flattenError(result.error),
     );
   }
   return result.data;

@@ -10,3 +10,8 @@ allowBuilds:
   '@swc/core': true
   esbuild: true
   prisma: true
+
+# Security overrides for vulnerable transitive dependencies (pnpm audit).
+overrides:
+  postcss: ^8.5.18
+  deepmerge-ts: ^8.0.2
