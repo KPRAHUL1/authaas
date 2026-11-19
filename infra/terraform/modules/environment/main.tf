@@ -37,6 +37,15 @@ data "aws_iam_policy_document" "data_key" {
     }
   }
   statement {
+    sid       = "CloudWatchAlarmsToEncryptedSns"
+    actions   = ["kms:Decrypt", "kms:GenerateDataKey*"]
+    resources = ["*"]
+    principals {
+      type        = "Service"
+      identifiers = ["cloudwatch.amazonaws.com"]
+    }
+  }
+  statement {
     sid       = "CloudWatchLogs"
     actions   = ["kms:Encrypt*", "kms:Decrypt*", "kms:ReEncrypt*", "kms:GenerateDataKey*", "kms:Describe*"]
     resources = ["*"]
@@ -125,6 +134,9 @@ resource "aws_vpc_security_group_ingress_rule" "tasks_from_tasks" {
   ip_protocol                  = "-1"
 }
 
+# Accepted: tasks reach AWS APIs, ECR, SES and the public issuer through NAT.
+# Tighten with VPC interface endpoints + prefix lists if required.
+#trivy:ignore:AWS-0104
 resource "aws_vpc_security_group_egress_rule" "tasks_all" {
   description       = "AWS APIs, ECR, SES, data stores"
   security_group_id = aws_security_group.tasks.id

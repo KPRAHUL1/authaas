@@ -53,7 +53,8 @@ resource "aws_s3_bucket_public_access_block" "alb_logs" {
   restrict_public_buckets = true
 }
 
-# ALB log delivery supports SSE-S3 only.
+# Accepted: ALB access-log delivery supports SSE-S3 only, not SSE-KMS.
+#trivy:ignore:AWS-0132
 resource "aws_s3_bucket_server_side_encryption_configuration" "alb_logs" {
   bucket = aws_s3_bucket.alb_logs.id
   rule {
@@ -104,6 +105,8 @@ resource "aws_s3_bucket_policy" "alb_logs" {
 
 # ─── Load balancer ───────────────────────────────────────────────────────────
 
+# Accepted: hosted login must be internet-facing; WAF and TLS-only listeners protect it.
+#trivy:ignore:AWS-0053
 resource "aws_lb" "this" {
   name                       = local.name
   load_balancer_type         = "application"

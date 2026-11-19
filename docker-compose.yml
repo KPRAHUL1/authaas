@@ -54,7 +54,12 @@ services:
     image: authaas-api:local
     env_file: .env
     environment: *app-env
-    command: ['sh', '-c', 'npm run migrate:deploy && node dist/scripts/seed.js']
+    command:
+      [
+        'sh',
+        '-c',
+        'node_modules/.bin/prisma migrate deploy --schema node_modules/@authaas/db/prisma/schema.prisma && node dist/scripts/seed.js',
+      ]
     depends_on:
       postgres: { condition: service_healthy }
 
@@ -73,7 +78,7 @@ services:
   # Plays the load balancer. Portal and sample app share its network namespace so that
   # http://localhost:3001 (the issuer) resolves the same inside containers and in the browser.
   edge:
-    image: nginx:1.27-alpine
+    image: nginx:1.30-alpine
     volumes: ['./infra/local/edge.nginx.conf:/etc/nginx/conf.d/default.conf:ro']
     ports: ['3000:3000', '3001:3001', '3002:3002']
     depends_on: [api, login]

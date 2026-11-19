@@ -237,7 +237,7 @@ resource "aws_ecs_task_definition" "migrate" {
     name      = "migrate"
     image     = "${var.ecr_repository_urls["api"]}:${var.initial_image_tag}"
     essential = true
-    command   = ["sh", "-c", "npm run migrate:deploy && node dist/scripts/seed.js"]
+    command   = ["sh", "-c", "node_modules/.bin/prisma migrate deploy --schema node_modules/@authaas/db/prisma/schema.prisma && node dist/scripts/seed.js"]
     environment = [for k, v in {
       NODE_ENV         = var.environment
       PORTAL_ORIGIN    = "https://${var.portal_domain}"
