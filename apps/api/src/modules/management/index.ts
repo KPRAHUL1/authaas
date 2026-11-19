@@ -3,7 +3,11 @@ import { IdentityModule } from '../identity/index.js';
 import { KeysModule } from '../keys/index.js';
 import { ApplicationService } from './application.service.js';
 import { AccessTokenGuard, OrgMemberGuard } from './guards.js';
-import { ApplicationsController, MeController, OrganizationsController } from './management.controllers.js';
+import {
+  ApplicationsController,
+  MeController,
+  OrganizationsController,
+} from './management.controllers.js';
 
 /** Management API used by the developer portal. */
 @Module({

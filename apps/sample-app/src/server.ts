@@ -3,7 +3,12 @@
  * Shows the complete integration: login redirect, callback, app session, refresh, logout.
  * Sessions live in memory because this is a demo; use your normal session store.
  */
-import { createAuthClient, type AuthClient, type AuthSession, type LoginTransaction } from '@authaas/sdk-node';
+import {
+  createAuthClient,
+  type AuthClient,
+  type AuthSession,
+  type LoginTransaction,
+} from '@authaas/sdk-node';
 import express, { type Request, type Response } from 'express';
 import { randomBytes } from 'node:crypto';
 
@@ -44,7 +49,12 @@ function session(req: Request, res: Response): AppSession {
   const id = randomBytes(24).toString('base64url');
   const fresh: AppSession = {};
   sessions.set(id, fresh);
-  res.cookie(COOKIE, id, { httpOnly: true, sameSite: 'lax', secure: origin.startsWith('https:'), path: '/' });
+  res.cookie(COOKIE, id, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: origin.startsWith('https:'),
+    path: '/',
+  });
   return fresh;
 }
 
@@ -62,7 +72,11 @@ app.disable('x-powered-by');
 app.get('/', (req, res) => {
   const s = session(req, res);
   if (!s.user) {
-    return res.send(page(`<p>You are signed out.</p><a class="button" href="/login" id="login">Sign in with AuthaaS</a>`));
+    return res.send(
+      page(
+        `<p>You are signed out.</p><a class="button" href="/login" id="login">Sign in with AuthaaS</a>`,
+      ),
+    );
   }
   res.send(
     page(`<p id="welcome">Signed in${s.name ? ` as <strong>${esc(s.name)}</strong>` : ''}.</p>
@@ -91,7 +105,9 @@ app.get('/callback', async (req, res) => {
     s.name = (await client.fetchUserInfo(s.user)).name;
     res.redirect('/');
   } catch (err) {
-    res.status(400).send(page(`<p>Sign-in failed: ${esc((err as Error).message)}</p><a href="/">Back</a>`));
+    res
+      .status(400)
+      .send(page(`<p>Sign-in failed: ${esc((err as Error).message)}</p><a href="/">Back</a>`));
   }
 });
 

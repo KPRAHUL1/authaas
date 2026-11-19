@@ -1,0 +1,64 @@
+# Architecture
+
+## Request paths
+
+```
+Browser ──► auth.<domain>  ── /oidc/*, /interaction/*/api* ──► api (NestJS)
+                           └─ everything else ───────────────► login (static)
+Browser ──► portal.<domain> ─────────────────────────────────► portal (Next.js)
+portal  ──► api:4000 (ECS Service Connect, private) — management API /v1/*
+api     ──► PostgreSQL (RDS), Redis (ElastiCache), KMS, SES, SNS
+```
+
+Locally `infra/local/edge.nginx.conf` applies the same routing the ALB applies in AWS.
+
+## API modules (`apps/api/src/modules`)
+
+| Module          | Owns                                                                     |
+| --------------- | ------------------------------------------------------------------------ |
+| `oidc`          | node-oidc-provider configuration, Postgres adapter, pairwise subjects    |
+| `interaction`   | Hosted-login backend: passkey sign-in, sign-up, recovery, consent        |
+| `identity`      | Users, passkey ceremonies (WebAuthn), verified contacts, one-time codes  |
+| `management`    | Portal API: organizations, applications, users, audit; tenant guard      |
+| `keys`          | Token-signing keys: generation, encryption at rest (local/KMS), rotation |
+| `audit`         | Append-only security and admin events                                    |
+| `notifications` | Email (SMTP/SES) and SMS (SNS)                                           |
+| `health`        | Liveness and readiness                                                   |
+
+A module may import another module only through its `index.ts` (ESLint
+`no-restricted-imports`). That boundary is what makes extracting a module into its own
+service a mechanical change if scale ever requires it (signing and risk evaluation are
+the likely first candidates).
+
+## State
+
+| Data                                         | Store      | Why                                                  |
+| -------------------------------------------- | ---------- | ---------------------------------------------------- |
+| Users, passkeys, contacts, tenants, apps     | PostgreSQL | Authoritative, relational, backed up                 |
+| OIDC sessions, grants, codes, refresh tokens | PostgreSQL | Restarts and deploys must not log users out          |
+| WebAuthn challenges, OTPs, rate limits       | Redis      | Short-lived, atomic `GETDEL` / `INCR`                |
+| Signing keys                                 | PostgreSQL | Encrypted under KMS; rotation keeps old keys in JWKS |
+| Audit events                                 | PostgreSQL | Append-only, enforced by a database trigger          |
+
+## Scaling
+
+- API, login and portal are stateless; ECS target-tracking scales them on CPU.
+- Every single-use guarantee (challenges, codes, OTPs) is atomic in Redis or Postgres, so
+  any number of API instances can serve one login.
+- Rate limits are shared across instances through Redis; WAF adds a per-IP edge limit.
+- Expired OIDC artifacts are cleaned by an idempotent job on every instance.
+- At 10,000 users this runs comfortably on the staging sizes. The first bottleneck at much
+  larger scale is Postgres write volume on `oidc_payloads` and `audit_events`; the
+  answers, in order, are vertical scaling, partitioning `audit_events` by month, and
+  moving OIDC artifacts with TTLs to Redis.
+
+## Security invariants
+
+- Authorization Code + PKCE S256 only; no implicit flow; exact redirect-URI match.
+- WebAuthn: user verification required; origin and RP ID pinned to the auth domain;
+  challenges single-use and consumed before verification.
+- Rate limits never replace cryptographic checks; a failed signature is always a denial.
+- Tenants are isolated by a guard on every `:orgId` route (non-members get 404) and by
+  queries that always include the organization id. Integration tests attack every route.
+- Client secrets are stored as SHA-256 of 256-bit random values; plaintext is shown once.
+- Tokens, cookies and query strings are never logged.

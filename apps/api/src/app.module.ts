@@ -22,7 +22,9 @@ const env = loadEnv();
         level: env.LOG_LEVEL,
         genReqId: (req: IncomingMessage) => {
           const incoming = req.headers['x-request-id'];
-          return typeof incoming === 'string' && /^[\w-]{8,64}$/.test(incoming) ? incoming : randomUUID();
+          return typeof incoming === 'string' && /^[\w-]{8,64}$/.test(incoming)
+            ? incoming
+            : randomUUID();
         },
         // Never log credentials, cookies or tokens.
         redact: {

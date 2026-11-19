@@ -16,7 +16,11 @@ const required = (name: string) => {
 const prisma = new PrismaClient();
 
 async function upsertOrg(slug: string, name: string, isPlatform: boolean) {
-  return prisma.organization.upsert({ where: { slug }, create: { slug, name, isPlatform }, update: {} });
+  return prisma.organization.upsert({
+    where: { slug },
+    create: { slug, name, isPlatform },
+    update: {},
+  });
 }
 
 async function upsertClient(data: Omit<Prisma.ApplicationUncheckedCreateInput, 'id'>) {

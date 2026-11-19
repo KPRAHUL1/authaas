@@ -16,7 +16,10 @@ const uid = window.location.pathname.match(/^\/interaction\/([^/]+)/)?.[1];
 
 function message(err: unknown): string {
   if (err instanceof ApiError) return err.message;
-  if (err instanceof WebAuthnError || (err instanceof DOMException && err.name === 'NotAllowedError')) {
+  if (
+    err instanceof WebAuthnError ||
+    (err instanceof DOMException && err.name === 'NotAllowedError')
+  ) {
     return 'The passkey prompt was closed or timed out. Please try again.';
   }
   return 'Something went wrong. Please try again.';
@@ -76,7 +79,10 @@ export function App() {
   if (!browserSupportsWebAuthn()) {
     return (
       <Card title="Passkeys are not supported">
-        <p>This browser cannot use passkeys. Please use an up-to-date version of Chrome, Safari, Edge or Firefox.</p>
+        <p>
+          This browser cannot use passkeys. Please use an up-to-date version of Chrome, Safari, Edge
+          or Firefox.
+        </p>
       </Card>
     );
   }
@@ -94,8 +100,16 @@ export function App() {
 
   return (
     <Card title={titles[step](appName)} subtitle={details.client.organization}>
-      {step === 'home' && <Home {...props} onSignup={() => setStep('signup')} onRecover={() => setStep('recover')} />}
-      {step === 'signup' && <Signup {...props} onBack={() => setStep('home')} onCreated={() => setStep('add-recovery')} />}
+      {step === 'home' && (
+        <Home {...props} onSignup={() => setStep('signup')} onRecover={() => setStep('recover')} />
+      )}
+      {step === 'signup' && (
+        <Signup
+          {...props}
+          onBack={() => setStep('home')}
+          onCreated={() => setStep('add-recovery')}
+        />
+      )}
       {step === 'add-recovery' && <AddRecovery {...props} />}
       {step === 'recover' && <Recover {...props} onBack={() => setStep('home')} />}
     </Card>
@@ -117,7 +131,15 @@ interface StepProps {
   go: (r: Redirect) => void;
 }
 
-function Home({ api, busy, error, run, go, onSignup, onRecover }: StepProps & { onSignup: () => void; onRecover: () => void }) {
+function Home({
+  api,
+  busy,
+  error,
+  run,
+  go,
+  onSignup,
+  onRecover,
+}: StepProps & { onSignup: () => void; onRecover: () => void }) {
   const signIn = run(async () => {
     const optionsJSON = await api.post<PublicKeyCredentialRequestOptionsJSON>('/login/options');
     const credential = await startAuthentication({ optionsJSON });
@@ -134,21 +156,35 @@ function Home({ api, busy, error, run, go, onSignup, onRecover }: StepProps & { 
         Create an account
       </button>
       <div className="links">
-        <button className="link" onClick={onRecover} disabled={busy}>Lost your passkey?</button>
-        <button className="link" onClick={cancel} disabled={busy}>Cancel</button>
+        <button className="link" onClick={onRecover} disabled={busy}>
+          Lost your passkey?
+        </button>
+        <button className="link" onClick={cancel} disabled={busy}>
+          Cancel
+        </button>
       </div>
     </>
   );
 }
 
-function Signup({ api, busy, error, run, onBack, onCreated }: StepProps & { onBack: () => void; onCreated: () => void }) {
+function Signup({
+  api,
+  busy,
+  error,
+  run,
+  onBack,
+  onCreated,
+}: StepProps & { onBack: () => void; onCreated: () => void }) {
   const [displayName, setDisplayName] = useState('');
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void run(async () => {
-      const optionsJSON = await api.post<PublicKeyCredentialCreationOptionsJSON>('/signup/options', {
-        displayName: displayName.trim() || undefined,
-      });
+      const optionsJSON = await api.post<PublicKeyCredentialCreationOptionsJSON>(
+        '/signup/options',
+        {
+          displayName: displayName.trim() || undefined,
+        },
+      );
       const credential = await startRegistration({ optionsJSON });
       await api.post('/signup/verify', { credential });
       onCreated();
@@ -156,20 +192,41 @@ function Signup({ api, busy, error, run, onBack, onCreated }: StepProps & { onBa
   };
   return (
     <form onSubmit={submit}>
-      <p>No password needed. Your device unlocks your account with your fingerprint, face or screen lock.</p>
+      <p>
+        No password needed. Your device unlocks your account with your fingerprint, face or screen
+        lock.
+      </p>
       <label>
         Name <span className="hint">(optional)</span>
-        <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={64} autoComplete="name" autoFocus />
+        <input
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+          maxLength={64}
+          autoComplete="name"
+          autoFocus
+        />
       </label>
-      <button className="primary" type="submit" disabled={busy}>Create a passkey</button>
+      <button className="primary" type="submit" disabled={busy}>
+        Create a passkey
+      </button>
       <ErrorText error={error} />
-      <div className="links"><button type="button" className="link" onClick={onBack}>Back</button></div>
+      <div className="links">
+        <button type="button" className="link" onClick={onBack}>
+          Back
+        </button>
+      </div>
     </form>
   );
 }
 
 /** Two-phase email/phone verification shared by sign-up and recovery. */
-function ContactForm({ busy, error, onSend, onVerify, submitLabel }: {
+function ContactForm({
+  busy,
+  error,
+  onSend,
+  onVerify,
+  submitLabel,
+}: {
   busy: boolean;
   error?: string;
   submitLabel: string;
@@ -183,16 +240,30 @@ function ContactForm({ busy, error, onSend, onVerify, submitLabel }: {
 
   if (!sent) {
     return (
-      <form onSubmit={async (e) => { e.preventDefault(); setSent(await onSend({ type, value: value.trim() })); }}>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setSent(await onSend({ type, value: value.trim() }));
+        }}
+      >
         <div className="tabs" role="radiogroup" aria-label="Recovery method">
           {(['EMAIL', 'PHONE'] as const).map((t) => (
-            <button key={t} type="button" role="radio" aria-checked={type === t} className={type === t ? 'tab active' : 'tab'} onClick={() => setType(t)}>
+            <button
+              key={t}
+              type="button"
+              role="radio"
+              aria-checked={type === t}
+              className={type === t ? 'tab active' : 'tab'}
+              onClick={() => setType(t)}
+            >
               {t === 'EMAIL' ? 'Email' : 'Phone'}
             </button>
           ))}
         </div>
         <label>
-          {type === 'EMAIL' ? 'Email address' : 'Phone number (with country code, e.g. +14155550123)'}
+          {type === 'EMAIL'
+            ? 'Email address'
+            : 'Phone number (with country code, e.g. +14155550123)'}
           <input
             type={type === 'EMAIL' ? 'email' : 'tel'}
             autoComplete={type === 'EMAIL' ? 'email' : 'tel'}
@@ -202,21 +273,52 @@ function ContactForm({ busy, error, onSend, onVerify, submitLabel }: {
             autoFocus
           />
         </label>
-        <button className="primary" type="submit" disabled={busy || !value.trim()}>Send code</button>
+        <button className="primary" type="submit" disabled={busy || !value.trim()}>
+          Send code
+        </button>
         <ErrorText error={error} />
       </form>
     );
   }
   return (
-    <form onSubmit={(e) => { e.preventDefault(); onVerify(code); }}>
-      <p>If <strong>{value}</strong> can receive messages, we sent it a 6-digit code.</p>
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onVerify(code);
+      }}
+    >
+      <p>
+        If <strong>{value}</strong> can receive messages, we sent it a 6-digit code.
+      </p>
       <label>
         Code
-        <input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required autoFocus />
+        <input
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern="\d{6}"
+          maxLength={6}
+          value={code}
+          onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+          required
+          autoFocus
+        />
       </label>
-      <button className="primary" type="submit" disabled={busy || code.length !== 6}>{submitLabel}</button>
+      <button className="primary" type="submit" disabled={busy || code.length !== 6}>
+        {submitLabel}
+      </button>
       <ErrorText error={error} />
-      <div className="links"><button type="button" className="link" onClick={() => { setSent(false); setCode(''); }}>Use a different address</button></div>
+      <div className="links">
+        <button
+          type="button"
+          className="link"
+          onClick={() => {
+            setSent(false);
+            setCode('');
+          }}
+        >
+          Use a different address
+        </button>
+      </div>
     </form>
   );
 }
@@ -227,7 +329,10 @@ function AddRecovery({ api, busy, error, run, go }: StepProps) {
   const finish = run(async () => go(await api.post<Redirect>('/signup/finish')));
   const send = async (target: { type: 'EMAIL' | 'PHONE'; value: string }) => {
     let ok = false;
-    await run(async () => { await api.post('/contacts/start', target); ok = true; })();
+    await run(async () => {
+      await api.post('/contacts/start', target);
+      ok = true;
+    })();
     return ok;
   };
   const verify = (code: string) =>
@@ -239,19 +344,37 @@ function AddRecovery({ api, busy, error, run, go }: StepProps) {
 
   return (
     <>
-      <p>Your passkey is ready. Add an email or phone so you can get back in if you lose your device.</p>
+      <p>
+        Your passkey is ready. Add an email or phone so you can get back in if you lose your device.
+      </p>
       {added.length > 0 && (
-        <ul className="added">{added.map((a) => <li key={a}>✓ {a}</li>)}</ul>
+        <ul className="added">
+          {added.map((a) => (
+            <li key={a}>✓ {a}</li>
+          ))}
+        </ul>
       )}
       {adding ? (
-        <ContactForm busy={busy} error={error} onSend={send} onVerify={verify} submitLabel="Verify" />
+        <ContactForm
+          busy={busy}
+          error={error}
+          onSend={send}
+          onVerify={verify}
+          submitLabel="Verify"
+        />
       ) : (
-        <button className="secondary" onClick={() => setAdding(true)} disabled={busy}>Add another</button>
+        <button className="secondary" onClick={() => setAdding(true)} disabled={busy}>
+          Add another
+        </button>
       )}
       <button className={added.length ? 'primary' : 'secondary'} onClick={finish} disabled={busy}>
         {added.length ? 'Continue' : 'Skip for now'}
       </button>
-      {!added.length && <p className="hint">Without a recovery method, losing all your passkeys means losing your account.</p>}
+      {!added.length && (
+        <p className="hint">
+          Without a recovery method, losing all your passkeys means losing your account.
+        </p>
+      )}
     </>
   );
 }
@@ -259,29 +382,60 @@ function AddRecovery({ api, busy, error, run, go }: StepProps) {
 function Recover({ api, busy, error, run, go, onBack }: StepProps & { onBack: () => void }) {
   const send = async (target: { type: 'EMAIL' | 'PHONE'; value: string }) => {
     let ok = false;
-    await run(async () => { await api.post('/recovery/start', target); ok = true; })();
+    await run(async () => {
+      await api.post('/recovery/start', target);
+      ok = true;
+    })();
     return ok;
   };
   const verify = (code: string) =>
     void run(async () => {
-      const optionsJSON = await api.post<PublicKeyCredentialCreationOptionsJSON>('/recovery/verify', { code });
+      const optionsJSON = await api.post<PublicKeyCredentialCreationOptionsJSON>(
+        '/recovery/verify',
+        { code },
+      );
       const credential = await startRegistration({ optionsJSON });
       go(await api.post<Redirect>('/recovery/passkey', { credential }));
     })();
   return (
     <>
-      <p>Enter a verified recovery email or phone. After you confirm the code, you will create a new passkey.</p>
-      <ContactForm busy={busy} error={error} onSend={send} onVerify={verify} submitLabel="Verify and create passkey" />
-      <div className="links"><button className="link" onClick={onBack}>Back to sign in</button></div>
+      <p>
+        Enter a verified recovery email or phone. After you confirm the code, you will create a new
+        passkey.
+      </p>
+      <ContactForm
+        busy={busy}
+        error={error}
+        onSend={send}
+        onVerify={verify}
+        submitLabel="Verify and create passkey"
+      />
+      <div className="links">
+        <button className="link" onClick={onBack}>
+          Back to sign in
+        </button>
+      </div>
     </>
   );
 }
 
 function ErrorText({ error }: { error?: string }) {
-  return <p className="error" role="alert" aria-live="assertive">{error}</p>;
+  return (
+    <p className="error" role="alert" aria-live="assertive">
+      {error}
+    </p>
+  );
 }
 
-function Card({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
+function Card({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  children?: ReactNode;
+}) {
   return (
     <main className="card">
       <header>

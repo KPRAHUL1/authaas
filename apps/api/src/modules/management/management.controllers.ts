@@ -1,4 +1,16 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import {
   createApplicationSchema,
   createOrganizationSchema,
@@ -23,7 +35,15 @@ const userId = (req: Request) => req.auth!.userId;
 const orgId = (req: Request) => req.membership!.organizationId;
 
 const slugify = (name: string) =>
-  `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'org'}-${randomToken(4).toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+  `${
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 40) || 'org'
+  }-${randomToken(4)
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '')}`;
 
 interface SessionPayload {
   loginTs?: number;
@@ -57,7 +77,11 @@ export class MeController {
         .filter((m) => !m.organization.isPlatform)
         .map((m) => ({
           role: m.role,
-          organization: { id: m.organization.id, name: m.organization.name, slug: m.organization.slug },
+          organization: {
+            id: m.organization.id,
+            name: m.organization.name,
+            slug: m.organization.slug,
+          },
         })),
     };
   }
@@ -91,11 +115,16 @@ export class MeController {
   @HttpCode(202)
   async startContact(@Req() req: Request, @Body() body: unknown) {
     const target = parse(startContactVerificationSchema, body);
+    this.otp.assertDeliverable(target.type);
     await this.limiter.consume(
       { name: 'otp:send:user', key: userId(req), max: 5, windowSeconds: 600 },
       { name: 'otp:send:target', key: target.value, max: 3, windowSeconds: 600 },
     );
-    await this.otp.send(`me-contact:${userId(req)}`, { ...target, userId: userId(req) }, 'verification');
+    await this.otp.send(
+      `me-contact:${userId(req)}`,
+      { ...target, userId: userId(req) },
+      'verification',
+    );
     return { sent: true };
   }
 
@@ -113,7 +142,12 @@ export class MeController {
       targetId: contact.id,
       meta: requestMeta(req),
     });
-    return { id: contact.id, type: contact.type, value: contact.value, verifiedAt: contact.verifiedAt };
+    return {
+      id: contact.id,
+      type: contact.type,
+      value: contact.value,
+      verifiedAt: contact.verifiedAt,
+    };
   }
 
   @Delete('contacts/:id')
@@ -136,7 +170,11 @@ export class MeController {
     const rows = await this.prisma.oidcPayload.findMany({
       where: { type: 'Session', accountId: userId(req), expiresAt: { gt: new Date() } },
     });
-    const clientIds = [...new Set(rows.flatMap((r) => Object.keys((r.payload as SessionPayload).authorizations ?? {})))];
+    const clientIds = [
+      ...new Set(
+        rows.flatMap((r) => Object.keys((r.payload as SessionPayload).authorizations ?? {})),
+      ),
+    ];
     const apps = await this.prisma.application.findMany({
       where: { clientId: { in: clientIds } },
       select: { clientId: true, name: true },
@@ -148,7 +186,9 @@ export class MeController {
         id: r.id,
         signedInAt: payload.loginTs ? new Date(payload.loginTs * 1000) : null,
         expiresAt: r.expiresAt,
-        applications: Object.keys(payload.authorizations ?? {}).map((c) => names.get(c) ?? 'Deleted application'),
+        applications: Object.keys(payload.authorizations ?? {}).map(
+          (c) => names.get(c) ?? 'Deleted application',
+        ),
       };
     });
   }
@@ -156,7 +196,9 @@ export class MeController {
   @Delete('sessions/:id')
   @HttpCode(204)
   async revokeSession(@Req() req: Request, @Param('id') id: string) {
-    const row = await this.prisma.oidcPayload.findUnique({ where: { id_type: { id, type: 'Session' } } });
+    const row = await this.prisma.oidcPayload.findUnique({
+      where: { id_type: { id, type: 'Session' } },
+    });
     if (!row || row.accountId !== userId(req)) throw AppError.notFound('Session');
     const grantIds = Object.values((row.payload as SessionPayload).authorizations ?? {})
       .map((a) => a.grantId)
@@ -190,7 +232,11 @@ export class OrganizationsController {
   async create(@Req() req: Request, @Body() body: unknown) {
     const { name } = parse(createOrganizationSchema, body);
     const org = await this.prisma.organization.create({
-      data: { name, slug: slugify(name), memberships: { create: { userId: userId(req), role: 'OWNER' } } },
+      data: {
+        name,
+        slug: slugify(name),
+        memberships: { create: { userId: userId(req), role: 'OWNER' } },
+      },
     });
     await this.audit.record({
       action: 'organization.created',
@@ -206,7 +252,13 @@ export class OrganizationsController {
   @UseGuards(OrgMemberGuard)
   async get(@Req() req: Request) {
     const org = await this.prisma.organization.findUniqueOrThrow({ where: { id: orgId(req) } });
-    return { id: org.id, name: org.name, slug: org.slug, role: req.membership!.role, createdAt: org.createdAt };
+    return {
+      id: org.id,
+      name: org.name,
+      slug: org.slug,
+      role: req.membership!.role,
+      createdAt: org.createdAt,
+    };
   }
 
   @Get(':orgId/users')
@@ -232,7 +284,15 @@ export class OrganizationsController {
       },
       orderBy: { occurredAt: 'desc' },
       take: 50,
-      select: { id: true, occurredAt: true, action: true, outcome: true, targetType: true, targetId: true, ip: true },
+      select: {
+        id: true,
+        occurredAt: true,
+        action: true,
+        outcome: true,
+        targetType: true,
+        targetId: true,
+        ip: true,
+      },
     });
   }
 }
@@ -254,7 +314,10 @@ export class ApplicationsController {
 
   @Post()
   async create(@Req() req: Request, @Body() body: unknown) {
-    const { app, clientSecret } = await this.apps.create(orgId(req), parse(createApplicationSchema, body));
+    const { app, clientSecret } = await this.apps.create(
+      orgId(req),
+      parse(createApplicationSchema, body),
+    );
     await this.record(req, 'application.created', app.id);
     return { ...toApplicationView(app), clientSecret };
   }

@@ -32,7 +32,8 @@ describe('one-time codes', () => {
     await otp.send('k3', target, 'test');
     const code = lastCode();
     const wrong = code === '000000' ? '111111' : '000000';
-    for (let i = 0; i < 5; i++) await expect(otp.verify('k3', wrong)).rejects.toMatchObject({ code: 'otp_invalid' });
+    for (let i = 0; i < 5; i++)
+      await expect(otp.verify('k3', wrong)).rejects.toMatchObject({ code: 'otp_invalid' });
     await expect(otp.verify('k3', code)).rejects.toMatchObject({ code: 'otp_invalid' });
   });
 
@@ -40,12 +41,15 @@ describe('one-time codes', () => {
     await otp.send('k4', target, 'test');
     const first = lastCode();
     await otp.send('k4', target, 'test');
-    if (first !== lastCode()) await expect(otp.verify('k4', first)).rejects.toMatchObject({ code: 'otp_invalid' });
+    if (first !== lastCode())
+      await expect(otp.verify('k4', first)).rejects.toMatchObject({ code: 'otp_invalid' });
     await expect(otp.verify('k4', lastCode())).resolves.toEqual(target);
   });
 
   it('codes are scoped to their key', async () => {
     await otp.send('k5', target, 'test');
-    await expect(otp.verify('other-key', lastCode())).rejects.toMatchObject({ code: 'otp_invalid' });
+    await expect(otp.verify('other-key', lastCode())).rejects.toMatchObject({
+      code: 'otp_invalid',
+    });
   });
 });

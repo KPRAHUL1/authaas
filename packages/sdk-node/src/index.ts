@@ -40,7 +40,9 @@ export interface AuthSession {
 
 const isLoopback = (url: URL) => ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
 
-function toSession(tokens: oidc.TokenEndpointResponse & oidc.TokenEndpointResponseHelpers): AuthSession {
+function toSession(
+  tokens: oidc.TokenEndpointResponse & oidc.TokenEndpointResponseHelpers,
+): AuthSession {
   const claims = tokens.claims();
   if (!claims || !tokens.id_token) throw new Error('Token response did not include an ID token');
   return {
@@ -76,7 +78,8 @@ export async function createAuthClient(options: AuthClientOptions) {
         nonce: oidc.randomNonce(),
       };
       // Refresh tokens are only issued with explicit consent (OIDC Core §11).
-      const prompt = extra.prompt ?? (scope.split(' ').includes('offline_access') ? 'consent' : undefined);
+      const prompt =
+        extra.prompt ?? (scope.split(' ').includes('offline_access') ? 'consent' : undefined);
       const url = oidc.buildAuthorizationUrl(config, {
         redirect_uri: options.redirectUri,
         scope,
@@ -91,7 +94,10 @@ export async function createAuthClient(options: AuthClientOptions) {
     },
 
     /** Validates the callback (state, issuer, code) and exchanges the code with the PKCE verifier. */
-    async finishLogin(callbackUrl: string | URL, transaction: LoginTransaction): Promise<AuthSession> {
+    async finishLogin(
+      callbackUrl: string | URL,
+      transaction: LoginTransaction,
+    ): Promise<AuthSession> {
       const tokens = await oidc.authorizationCodeGrant(config, new URL(callbackUrl), {
         pkceCodeVerifier: transaction.codeVerifier,
         expectedState: transaction.state,
@@ -107,7 +113,9 @@ export async function createAuthClient(options: AuthClientOptions) {
     },
 
     /** Profile claims (e.g. `name`) live at UserInfo; the ID token carries identity only. */
-    async fetchUserInfo(session: Pick<AuthSession, 'accessToken' | 'sub'>): Promise<oidc.UserInfoResponse> {
+    async fetchUserInfo(
+      session: Pick<AuthSession, 'accessToken' | 'sub'>,
+    ): Promise<oidc.UserInfoResponse> {
       return oidc.fetchUserInfo(config, session.accessToken, session.sub);
     },
 

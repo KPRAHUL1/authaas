@@ -1,0 +1,100 @@
+# Build once, promote the same image:
+#   push to main            -> build + push images, deploy to staging
+#   manual (production)     -> deploy an image tag already running in staging
+#
+# Disabled until the repository variable DEPLOY_ENABLED is set to "true" (see
+# docs/deployment.md). Authentication uses GitHub OIDC; there are no AWS keys in GitHub.
+# The production environment should require reviewers in GitHub settings.
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        options: [staging, production]
+        default: staging
+      image_tag:
+        description: Image tag (git SHA) to deploy. Defaults to this commit.
+        required: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-${{ inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
+env:
+  TARGET: ${{ inputs.environment || 'staging' }}
+  IMAGE_TAG: ${{ inputs.image_tag || github.sha }}
+
+jobs:
+  build:
+    name: Build and push ${{ matrix.app }}
+    if: vars.DEPLOY_ENABLED == 'true' && (inputs.environment || 'staging') == 'staging' && !inputs.image_tag
+    runs-on: ubuntu-24.04
+    environment: staging
+    strategy:
+      matrix:
+        app: [api, login, portal]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - uses: docker/setup-buildx-action@v3
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/${{ matrix.app }}/Dockerfile
+          load: true
+          tags: ${{ steps.ecr.outputs.registry }}/authaas/${{ matrix.app }}:${{ env.IMAGE_TAG }}
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+      - name: Block on critical vulnerabilities before pushing
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: image
+          image-ref: ${{ steps.ecr.outputs.registry }}/authaas/${{ matrix.app }}:${{ env.IMAGE_TAG }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+      - run: docker push "${{ steps.ecr.outputs.registry }}/authaas/${{ matrix.app }}:${{ env.IMAGE_TAG }}"
+
+  deploy:
+    name: Deploy to ${{ inputs.environment || 'staging' }}
+    needs: build
+    # Runs after a successful build, or directly when promoting an existing tag.
+    if: always() && vars.DEPLOY_ENABLED == 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped')
+    runs-on: ubuntu-24.04
+    environment:
+      name: ${{ inputs.environment || 'staging' }}
+      url: ${{ vars.PORTAL_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Migrate the database, then roll out api, login and portal
+        run: scripts/deploy/ecs-deploy.sh
+        env:
+          ENVIRONMENT: ${{ env.TARGET }}
+          ECR_REGISTRY: ${{ vars.ECR_REGISTRY }}
+          ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+          PRIVATE_SUBNET_IDS: ${{ vars.PRIVATE_SUBNET_IDS }}
+          TASK_SECURITY_GROUP_ID: ${{ vars.TASK_SECURITY_GROUP_ID }}
+      - name: Smoke test
+        run: |
+          curl -fsS "${{ vars.AUTH_URL }}/oidc/.well-known/openid-configuration" | jq -e '.issuer'
+          curl -fsS -o /dev/null "${{ vars.PORTAL_URL }}/"

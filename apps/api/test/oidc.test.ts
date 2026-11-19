@@ -28,7 +28,14 @@ describe('OIDC protocol', () => {
       .http()
       .get('/oidc/auth')
       .set('host', 'localhost:3001')
-      .query({ client_id: 'rp-web', response_type: 'code', scope: 'openid', redirect_uri: REDIRECT, state: 's', ...params });
+      .query({
+        client_id: 'rp-web',
+        response_type: 'code',
+        scope: 'openid',
+        redirect_uri: REDIRECT,
+        state: 's',
+        ...params,
+      });
 
   describe('authorization endpoint', () => {
     it('requires PKCE', async () => {
@@ -42,13 +49,21 @@ describe('OIDC protocol', () => {
     });
 
     it('never redirects to an unregistered redirect_uri', async () => {
-      const res = await authorize({ redirect_uri: 'https://rp.example/callback/extra', code_challenge: challenge, code_challenge_method: 'S256' });
+      const res = await authorize({
+        redirect_uri: 'https://rp.example/callback/extra',
+        code_challenge: challenge,
+        code_challenge_method: 'S256',
+      });
       expect(res.status).toBe(400);
       expect(res.headers.location).toBeUndefined();
     });
 
     it('does not support the implicit flow', async () => {
-      const res = await authorize({ response_type: 'id_token token', code_challenge: challenge, code_challenge_method: 'S256' });
+      const res = await authorize({
+        response_type: 'id_token token',
+        code_challenge: challenge,
+        code_challenge_method: 'S256',
+      });
       expect(res.headers.location).toContain('error=unsupported_response_type');
     });
 
@@ -86,7 +101,13 @@ describe('OIDC protocol', () => {
         .set('host', 'localhost:3001')
         .auth('rp-web', secret)
         .type('form')
-        .send({ grant_type: 'authorization_code', code, redirect_uri: REDIRECT, code_verifier: verifier, ...overrides });
+        .send({
+          grant_type: 'authorization_code',
+          code,
+          redirect_uri: REDIRECT,
+          code_verifier: verifier,
+          ...overrides,
+        });
 
     it('rejects a wrong client secret', async () => {
       const { code } = await issueCode();

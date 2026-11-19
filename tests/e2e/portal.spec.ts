@@ -17,12 +17,16 @@ async function withPasskeyDevice(page: Page) {
   });
 }
 
-test('developer signs up, creates an organization and registers an application', async ({ page }) => {
+test('developer signs up, creates an organization and registers an application', async ({
+  page,
+}) => {
   await withPasskeyDevice(page);
   await page.goto(PORTAL);
   await page.click('#portal-login');
 
-  await expect(page.getByRole('heading', { name: 'Sign in to AuthaaS Developer Portal' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Sign in to AuthaaS Developer Portal' }),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Create an account' }).click();
   await page.getByLabel('Name').fill('Grace Hopper');
   await page.getByRole('button', { name: 'Create a passkey' }).click();
@@ -45,7 +49,9 @@ test('developer signs up, creates an organization and registers an application',
   await page.getByLabel('Name', { exact: true }).fill('Bad App');
   await page.getByLabel(/Redirect URIs/).fill('http://acme.example/callback');
   await page.getByRole('button', { name: 'Create application' }).click();
-  await expect(page.locator('p.error[role="alert"]')).toContainText('http is only allowed for localhost');
+  await expect(page.locator('p.error[role="alert"]')).toContainText(
+    'http is only allowed for localhost',
+  );
 
   await page.reload();
   await page.getByRole('link', { name: 'Acme Web' }).click();

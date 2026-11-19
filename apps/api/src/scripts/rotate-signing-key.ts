@@ -13,7 +13,9 @@ import { KeysModule, SigningKeyService } from '../modules/keys/index.js';
 @Module({ imports: [InfraModule, KeysModule] })
 class KeyAdminModule {}
 
-const app = await NestFactory.createApplicationContext(KeyAdminModule, { logger: ['error', 'warn', 'log'] });
+const app = await NestFactory.createApplicationContext(KeyAdminModule, {
+  logger: ['error', 'warn', 'log'],
+});
 const keys = app.get(SigningKeyService);
 const [command, flag] = process.argv.slice(2);
 

@@ -23,6 +23,7 @@ export async function createTestApp() {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(NotificationService)
     .useValue({
+      assertDeliverable: () => undefined,
       send: async (channel: string, to: string, _subject: string, text: string) => {
         sent.push({ channel, to, text });
       },
@@ -54,7 +55,11 @@ export async function createTestApp() {
     },
     async org(ownerId: string, name: string) {
       return prisma.organization.create({
-        data: { name, slug: `${name.toLowerCase()}-${randomBytes(3).toString('hex')}`, memberships: { create: { userId: ownerId, role: 'OWNER' } } },
+        data: {
+          name,
+          slug: `${name.toLowerCase()}-${randomBytes(3).toString('hex')}`,
+          memberships: { create: { userId: ownerId, role: 'OWNER' } },
+        },
       });
     },
     async webApp(organizationId: string, clientId: string, secret: string, redirectUri: string) {
@@ -72,7 +77,10 @@ export async function createTestApp() {
       });
     },
     /** A management-API access token exactly like the provider issues to the portal. */
-    async token(sub: string, claims: { aud?: string; scope?: string; exp?: string; key?: JWK } = {}) {
+    async token(
+      sub: string,
+      claims: { aud?: string; scope?: string; exp?: string; key?: JWK } = {},
+    ) {
       const jwk = claims.key ?? (await keys.loadPrivateJwks())[0]!;
       return new SignJWT({ scope: claims.scope ?? 'management' })
         .setProtectedHeader({ alg: 'RS256', kid: jwk.kid, typ: 'at+jwt' })
@@ -131,7 +139,9 @@ export function softAuthenticator() {
       const count = Buffer.alloc(4);
       count.writeUInt32BE(counter);
       const authenticatorData = Buffer.concat([
-        createHash('sha256').update(opts.rpId ?? 'localhost').digest(),
+        createHash('sha256')
+          .update(opts.rpId ?? 'localhost')
+          .digest(),
         Buffer.from([flags]),
         count,
       ]);

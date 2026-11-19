@@ -9,11 +9,15 @@ export default async function UsersPage({ params }: { params: Promise<{ orgId: s
   ]);
   return (
     <>
-      <p className="crumbs"><Link href="/">Organizations</Link> /</p>
+      <p className="crumbs">
+        <Link href="/">Organizations</Link> /
+      </p>
       <h1>{org.name}</h1>
       <nav className="tabs">
         <Link href={`/orgs/${orgId}`}>Applications</Link>
-        <Link href={`/orgs/${orgId}/users`} className="active">Users</Link>
+        <Link href={`/orgs/${orgId}/users`} className="active">
+          Users
+        </Link>
         <Link href={`/orgs/${orgId}/audit`}>Audit log</Link>
       </nav>
       <p className="muted">
@@ -24,11 +28,19 @@ export default async function UsersPage({ params }: { params: Promise<{ orgId: s
         <p className="muted">Nobody has signed in yet.</p>
       ) : (
         <table>
-          <thead><tr><th>Subject (sub)</th><th>First seen</th><th>Last seen</th></tr></thead>
+          <thead>
+            <tr>
+              <th>Subject (sub)</th>
+              <th>First seen</th>
+              <th>Last seen</th>
+            </tr>
+          </thead>
           <tbody>
             {users.map((u) => (
               <tr key={u.subject}>
-                <td><code>{u.subject}</code></td>
+                <td>
+                  <code>{u.subject}</code>
+                </td>
                 <td>{new Date(u.firstSeenAt).toLocaleString()}</td>
                 <td>{new Date(u.lastSeenAt).toLocaleString()}</td>
               </tr>

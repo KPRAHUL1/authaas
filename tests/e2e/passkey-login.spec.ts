@@ -32,7 +32,9 @@ async function codeSentBy(to: string, send: () => Promise<void>): Promise<string
   for (let i = 0; i < 40; i++) {
     const id = (await messageIds(to)).find((m) => !before.has(m));
     if (id) {
-      const msg = (await (await fetch(`${MAILPIT}/api/v1/message/${id}`)).json()) as { Text: string };
+      const msg = (await (await fetch(`${MAILPIT}/api/v1/message/${id}`)).json()) as {
+        Text: string;
+      };
       const code = msg.Text.match(/\b(\d{6})\b/)?.[1];
       if (code) return code;
     }
@@ -65,7 +67,9 @@ test.describe.serial('passkey lifecycle through the sample app', () => {
 
     await expect(page.getByRole('heading', { name: 'Add a recovery method' })).toBeVisible();
     await page.getByLabel('Email address').fill(email);
-    const code = await codeSentBy(email, () => page.getByRole('button', { name: 'Send code' }).click());
+    const code = await codeSentBy(email, () =>
+      page.getByRole('button', { name: 'Send code' }).click(),
+    );
     await page.getByLabel('Code').fill(code);
     await page.getByRole('button', { name: 'Verify' }).click();
     await expect(page.getByText(`✓ ${email}`)).toBeVisible();
@@ -101,7 +105,9 @@ test.describe.serial('passkey lifecycle through the sample app', () => {
     await fresh.click('#login');
     await fresh.getByRole('button', { name: 'Lost your passkey?' }).click();
     await fresh.getByLabel('Email address').fill(email);
-    const code = await codeSentBy(email, () => fresh.getByRole('button', { name: 'Send code' }).click());
+    const code = await codeSentBy(email, () =>
+      fresh.getByRole('button', { name: 'Send code' }).click(),
+    );
     await fresh.getByLabel('Code').fill(code);
     await fresh.getByRole('button', { name: 'Verify and create passkey' }).click();
 

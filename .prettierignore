@@ -3,3 +3,8 @@ dist
 .next
 coverage
 **/migrations/**/*.sql
+**/generated/**
+**/.terraform/**
+test-results
+playwright-report
+*.log

@@ -8,8 +8,12 @@ export default async function Home() {
     return (
       <section className="hero">
         <h1>Passwordless authentication for your apps</h1>
-        <p>Register an application, point it at hosted login, and your users sign in with passkeys.</p>
-        <a className="button" href="/auth/login" id="portal-login">Sign in to the developer portal</a>
+        <p>
+          Register an application, point it at hosted login, and your users sign in with passkeys.
+        </p>
+        <a className="button" href="/auth/login" id="portal-login">
+          Sign in to the developer portal
+        </a>
       </section>
     );
   }
@@ -19,7 +23,9 @@ export default async function Home() {
     <>
       <h1>Organizations</h1>
       {me.memberships.length === 0 ? (
-        <p className="muted">You are not a member of any organization yet. Create one to register applications.</p>
+        <p className="muted">
+          You are not a member of any organization yet. Create one to register applications.
+        </p>
       ) : (
         <ul className="list">
           {me.memberships.map((m) => (

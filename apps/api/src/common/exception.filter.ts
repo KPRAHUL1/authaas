@@ -23,7 +23,12 @@ export class AppExceptionFilter implements ExceptionFilter {
 
     if (exception instanceof AppError) {
       status = exception.status;
-      body = { code: exception.code, message: exception.message, requestId, details: exception.details };
+      body = {
+        code: exception.code,
+        message: exception.message,
+        requestId,
+        details: exception.details,
+      };
     } else if (exception instanceof HttpException) {
       status = exception.getStatus();
       body = {

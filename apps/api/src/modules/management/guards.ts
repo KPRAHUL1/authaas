@@ -50,7 +50,10 @@ export class AccessTokenGuard implements CanActivate {
     const scopes = typeof payload?.scope === 'string' ? payload.scope.split(' ') : [];
     if (!payload?.sub || !scopes.includes('management')) throw AppError.unauthenticated();
 
-    const user = await this.prisma.user.findUnique({ where: { id: payload.sub }, select: { status: true } });
+    const user = await this.prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: { status: true },
+    });
     if (user?.status !== 'ACTIVE') throw AppError.unauthenticated();
 
     req.auth = { userId: payload.sub };
@@ -86,7 +89,8 @@ export class OrgMemberGuard implements CanActivate {
           include: { organization: { select: { status: true } } },
         })
       : null;
-    if (!membership || membership.organization.status !== 'ACTIVE') throw AppError.notFound('Organization');
+    if (!membership || membership.organization.status !== 'ACTIVE')
+      throw AppError.notFound('Organization');
 
     req.membership = { organizationId, role: membership.role };
     return true;

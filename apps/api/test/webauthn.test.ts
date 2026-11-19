@@ -40,7 +40,9 @@ describe('passkey authentication', () => {
 
   it('accepts a valid assertion and updates the credential', async () => {
     const c = await challenge();
-    await expect(passkeys.verifyAuthentication(c.id, device.assert(c.challenge))).resolves.toBe(userId);
+    await expect(passkeys.verifyAuthentication(c.id, device.assert(c.challenge))).resolves.toBe(
+      userId,
+    );
     const stored = await t.prisma.passkeyCredential.findFirstOrThrow({ where: { userId } });
     expect(stored.lastUsedAt).not.toBeNull();
     expect(Number(stored.counter)).toBe(1);
@@ -50,15 +52,22 @@ describe('passkey authentication', () => {
     const c = await challenge();
     const assertion = device.assert(c.challenge);
     await passkeys.verifyAuthentication(c.id, assertion);
-    await expect(passkeys.verifyAuthentication(c.id, assertion)).rejects.toMatchObject({ code: 'challenge_invalid' });
+    await expect(passkeys.verifyAuthentication(c.id, assertion)).rejects.toMatchObject({
+      code: 'challenge_invalid',
+    });
   });
 
   it('consumes the challenge even when verification fails', async () => {
     const c = await challenge();
     await expect(
-      passkeys.verifyAuthentication(c.id, device.assert(c.challenge, { origin: 'https://evil.example' })),
+      passkeys.verifyAuthentication(
+        c.id,
+        device.assert(c.challenge, { origin: 'https://evil.example' }),
+      ),
     ).rejects.toMatchObject({ code: 'passkey_verification_failed' });
-    await expect(passkeys.verifyAuthentication(c.id, device.assert(c.challenge))).rejects.toMatchObject({
+    await expect(
+      passkeys.verifyAuthentication(c.id, device.assert(c.challenge)),
+    ).rejects.toMatchObject({
       code: 'challenge_invalid',
     });
   });
@@ -70,7 +79,9 @@ describe('passkey authentication', () => {
     ['a registration ceremony type', { type: 'webauthn.create' }],
   ])('rejects %s', async (_name, opts) => {
     const c = await challenge();
-    await expect(passkeys.verifyAuthentication(c.id, device.assert(c.challenge, opts))).rejects.toMatchObject({
+    await expect(
+      passkeys.verifyAuthentication(c.id, device.assert(c.challenge, opts)),
+    ).rejects.toMatchObject({
       code: 'passkey_verification_failed',
     });
   });
@@ -78,15 +89,22 @@ describe('passkey authentication', () => {
   it('rejects an assertion for a different challenge', async () => {
     const c1 = await challenge();
     const c2 = await challenge();
-    await expect(passkeys.verifyAuthentication(c1.id, device.assert(c2.challenge))).rejects.toMatchObject({
+    await expect(
+      passkeys.verifyAuthentication(c1.id, device.assert(c2.challenge)),
+    ).rejects.toMatchObject({
       code: 'passkey_verification_failed',
     });
   });
 
   it('rejects a revoked credential', async () => {
-    await t.prisma.passkeyCredential.updateMany({ where: { userId }, data: { revokedAt: new Date() } });
+    await t.prisma.passkeyCredential.updateMany({
+      where: { userId },
+      data: { revokedAt: new Date() },
+    });
     const c = await challenge();
-    await expect(passkeys.verifyAuthentication(c.id, device.assert(c.challenge))).rejects.toMatchObject({
+    await expect(
+      passkeys.verifyAuthentication(c.id, device.assert(c.challenge)),
+    ).rejects.toMatchObject({
       code: 'passkey_not_recognized',
     });
   });
@@ -94,7 +112,9 @@ describe('passkey authentication', () => {
   it('rejects a disabled account even with a valid signature', async () => {
     await t.prisma.user.update({ where: { id: userId }, data: { status: 'DISABLED' } });
     const c = await challenge();
-    await expect(passkeys.verifyAuthentication(c.id, device.assert(c.challenge))).rejects.toMatchObject({
+    await expect(
+      passkeys.verifyAuthentication(c.id, device.assert(c.challenge)),
+    ).rejects.toMatchObject({
       code: 'account_disabled',
     });
   });

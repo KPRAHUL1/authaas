@@ -15,7 +15,10 @@ export function toClientMetadata(app: Application): AdapterPayload {
     client_name: app.name,
     application_type: app.type === 'NATIVE' ? 'native' : 'web',
     ...(confidential
-      ? { client_secret: app.clientSecretHash ?? undefined, token_endpoint_auth_method: 'client_secret_basic' }
+      ? {
+          client_secret: app.clientSecretHash ?? undefined,
+          token_endpoint_auth_method: 'client_secret_basic',
+        }
       : { token_endpoint_auth_method: 'none' }),
     redirect_uris: app.redirectUris,
     post_logout_redirect_uris: app.postLogoutRedirectUris,

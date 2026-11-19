@@ -29,15 +29,21 @@ export function createPrismaAdapter(prisma: PrismaClient, loadClient: ClientLoad
 
     async find(id: string) {
       if (this.type === 'Client') return loadClient(id);
-      return this.toPayload(await prisma.oidcPayload.findUnique({ where: { id_type: { id, type: this.type } } }));
+      return this.toPayload(
+        await prisma.oidcPayload.findUnique({ where: { id_type: { id, type: this.type } } }),
+      );
     }
 
     async findByUid(uid: string) {
-      return this.toPayload(await prisma.oidcPayload.findFirst({ where: { type: this.type, uid } }));
+      return this.toPayload(
+        await prisma.oidcPayload.findFirst({ where: { type: this.type, uid } }),
+      );
     }
 
     async findByUserCode(userCode: string) {
-      return this.toPayload(await prisma.oidcPayload.findFirst({ where: { type: this.type, userCode } }));
+      return this.toPayload(
+        await prisma.oidcPayload.findFirst({ where: { type: this.type, userCode } }),
+      );
     }
 
     async consume(id: string) {

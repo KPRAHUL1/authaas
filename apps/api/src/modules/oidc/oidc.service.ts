@@ -11,8 +11,7 @@ const MINUTE = 60;
 const DAY = 24 * 60 * MINUTE;
 const CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
 
-const escapeHtml = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const page = (title: string, body: string) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -54,11 +53,14 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
           where: { clientId },
           include: { organization: { select: { status: true } } },
         });
-        if (!app || app.status !== 'ACTIVE' || app.organization.status !== 'ACTIVE') return undefined;
+        if (!app || app.status !== 'ACTIVE' || app.organization.status !== 'ACTIVE')
+          return undefined;
         return toClientMetadata(app);
       }),
       extraClientMetadata: { properties: [...EXTRA_CLIENT_METADATA] },
-      jwks: { keys: (await this.keys.loadPrivateJwks()) as NonNullable<Configuration['jwks']>['keys'] },
+      jwks: {
+        keys: (await this.keys.loadPrivateJwks()) as NonNullable<Configuration['jwks']>['keys'],
+      },
       cookies: {
         keys: env.COOKIE_KEYS,
         long: { signed: true, httpOnly: true, sameSite: 'lax' },
@@ -78,7 +80,10 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
       scopes: ['openid', 'offline_access', 'profile'],
       subjectTypes: ['public', 'pairwise'],
       pairwiseIdentifier: async (_ctx, accountId, client) =>
-        this.subjectFor(String((client as unknown as Record<string, unknown>)['organization_id']), accountId),
+        this.subjectFor(
+          String((client as unknown as Record<string, unknown>)['organization_id']),
+          accountId,
+        ),
       responseTypes: ['code'],
       pkce: { required: () => true },
       clientAuthMethods: ['client_secret_basic', 'client_secret_post', 'none'],
@@ -107,17 +112,24 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
         rpInitiatedLogout: {
           enabled: true,
           logoutSource: async (ctx, form) => {
-            ctx.body = page('Sign out', `<p>Do you want to sign out?</p>${form}
-<button form="op.logoutForm" name="logout" value="yes" autofocus>Sign out</button>`);
+            ctx.body = page(
+              'Sign out',
+              `<p>Do you want to sign out?</p>${form}
+<button form="op.logoutForm" name="logout" value="yes" autofocus>Sign out</button>`,
+            );
           },
           postLogoutSuccessSource: async (ctx) => {
-            ctx.body = page('Signed out', '<p>You have been signed out. You can close this window.</p>');
+            ctx.body = page(
+              'Signed out',
+              '<p>You have been signed out. You can close this window.</p>',
+            );
           },
         },
         resourceIndicators: {
           enabled: true,
           // Only the first-party portal gets JWT access tokens for the management API.
-          defaultResource: (_ctx, client) => (isFirstParty(client as never) ? audience : undefined) as string,
+          defaultResource: (_ctx, client) =>
+            (isFirstParty(client as never) ? audience : undefined) as string,
           useGrantedResource: () => true,
           getResourceServerInfo: (_ctx, resourceIndicator, client) => {
             if (resourceIndicator === audience && isFirstParty(client as never)) {
@@ -147,7 +159,10 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
 
     // Client secrets are stored as SHA-256 hashes; compare against the hash of what was sent.
     // Safe because symmetric (HS*) algorithms that would key off the secret are disabled above.
-    this.provider.Client.prototype.compareClientSecret = function (this: { clientSecret?: string }, actual: string) {
+    this.provider.Client.prototype.compareClientSecret = function (
+      this: { clientSecret?: string },
+      actual: string,
+    ) {
       return Boolean(this.clientSecret) && safeEqual(this.clientSecret!, sha256(actual));
     };
 
@@ -164,7 +179,9 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
 
   /** Idempotent, safe to run on every instance concurrently. */
   async deleteExpired() {
-    const { count } = await this.prisma.oidcPayload.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+    const { count } = await this.prisma.oidcPayload.deleteMany({
+      where: { expiresAt: { lt: new Date() } },
+    });
     if (count) this.logger.debug({ count }, 'Deleted expired OIDC artifacts');
   }
 }

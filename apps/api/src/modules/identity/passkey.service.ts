@@ -72,7 +72,10 @@ export class PasskeyService {
     return options;
   }
 
-  async verifyRegistration(binding: string, response: RegistrationResponseJSON): Promise<NewCredential> {
+  async verifyRegistration(
+    binding: string,
+    response: RegistrationResponseJSON,
+  ): Promise<NewCredential> {
     const expectedChallenge = await this.redis.takeJson<string>(`webauthn:reg:${binding}`);
     if (!expectedChallenge) throw challengeExpired();
 
@@ -85,9 +88,16 @@ export class PasskeyService {
     }).catch(() => null);
     if (!result?.verified) throw verificationFailed();
 
-    const { credential, credentialDeviceType, credentialBackedUp, aaguid } = result.registrationInfo;
-    if (await this.prisma.passkeyCredential.findUnique({ where: { credentialId: credential.id } })) {
-      throw new AppError(ErrorCodes.CONFLICT, 'This passkey is already registered.', HttpStatus.CONFLICT);
+    const { credential, credentialDeviceType, credentialBackedUp, aaguid } =
+      result.registrationInfo;
+    if (
+      await this.prisma.passkeyCredential.findUnique({ where: { credentialId: credential.id } })
+    ) {
+      throw new AppError(
+        ErrorCodes.CONFLICT,
+        'This passkey is already registered.',
+        HttpStatus.CONFLICT,
+      );
     }
     return {
       credentialId: credential.id,
@@ -111,7 +121,10 @@ export class PasskeyService {
   }
 
   /** Returns the authenticated user id. Throws on any cryptographic or status failure. */
-  async verifyAuthentication(binding: string, response: AuthenticationResponseJSON): Promise<string> {
+  async verifyAuthentication(
+    binding: string,
+    response: AuthenticationResponseJSON,
+  ): Promise<string> {
     const expectedChallenge = await this.redis.takeJson<string>(`webauthn:auth:${binding}`);
     if (!expectedChallenge) throw challengeExpired();
 
@@ -139,7 +152,11 @@ export class PasskeyService {
     if (!result?.verified) throw verificationFailed();
 
     if (stored.user.status !== 'ACTIVE') {
-      throw new AppError(ErrorCodes.ACCOUNT_DISABLED, 'This account is disabled.', HttpStatus.FORBIDDEN);
+      throw new AppError(
+        ErrorCodes.ACCOUNT_DISABLED,
+        'This account is disabled.',
+        HttpStatus.FORBIDDEN,
+      );
     }
 
     await this.prisma.passkeyCredential.update({

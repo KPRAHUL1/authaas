@@ -10,7 +10,10 @@ import { OidcService } from './modules/oidc/index.js';
 
 export async function createApp() {
   // Body parsing is registered manually: oidc-provider must receive raw request bodies.
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false, bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bodyParser: false,
+    bufferLogs: true,
+  });
   return configureApp(app);
 }
 
@@ -38,12 +41,17 @@ export function configureApp(app: NestExpressApplication) {
   );
 
   const limiter = app.get(RateLimiter);
-  app.use('/oidc/token', (req: express.Request, res: express.Response, next: express.NextFunction) => {
-    limiter
-      .consume({ name: 'oidc:token', key: req.ip ?? 'unknown', max: 120, windowSeconds: 60 })
-      .then(() => next())
-      .catch(() => res.status(429).json({ error: 'slow_down', error_description: 'Too many requests' }));
-  });
+  app.use(
+    '/oidc/token',
+    (req: express.Request, res: express.Response, next: express.NextFunction) => {
+      limiter
+        .consume({ name: 'oidc:token', key: req.ip ?? 'unknown', max: 120, windowSeconds: 60 })
+        .then(() => next())
+        .catch(() =>
+          res.status(429).json({ error: 'slow_down', error_description: 'Too many requests' }),
+        );
+    },
+  );
   // The provider is built in OidcService.onModuleInit (during app.init), so resolve lazily.
   const oidc = app.get(OidcService);
   let oidcHandler: ReturnType<OidcService['provider']['callback']> | undefined;

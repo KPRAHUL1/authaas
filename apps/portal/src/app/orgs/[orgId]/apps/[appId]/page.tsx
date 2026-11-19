@@ -4,23 +4,42 @@ import { ApplicationSettingsForm, ConfirmButton, RotateSecretButton } from '@/co
 import { api, type Application } from '@/lib/api';
 import { env } from '@/lib/env';
 
-export default async function ApplicationPage({ params }: { params: Promise<{ orgId: string; appId: string }> }) {
+export default async function ApplicationPage({
+  params,
+}: {
+  params: Promise<{ orgId: string; appId: string }>;
+}) {
   const { orgId, appId } = await params;
   const app = await api<Application>(`/v1/organizations/${orgId}/applications/${appId}`);
 
   return (
     <>
-      <p className="crumbs"><Link href="/">Organizations</Link> / <Link href={`/orgs/${orgId}`}>Applications</Link> /</p>
+      <p className="crumbs">
+        <Link href="/">Organizations</Link> / <Link href={`/orgs/${orgId}`}>Applications</Link> /
+      </p>
       <h1>{app.name}</h1>
 
       <section className="card stack">
         <h2>Integration</h2>
         <dl className="kv">
-          <dt>Issuer</dt><dd><code>{env.issuer}</code></dd>
-          <dt>Discovery</dt><dd><code>{env.issuer}/.well-known/openid-configuration</code></dd>
-          <dt>Client ID</dt><dd><code>{app.clientId}</code></dd>
-          <dt>Client type</dt><dd>{app.type === 'WEB' ? 'Confidential (client_secret_basic)' : 'Public (PKCE, no secret)'}</dd>
-          <dt>Environment</dt><dd>{app.environment.toLowerCase()}</dd>
+          <dt>Issuer</dt>
+          <dd>
+            <code>{env.issuer}</code>
+          </dd>
+          <dt>Discovery</dt>
+          <dd>
+            <code>{env.issuer}/.well-known/openid-configuration</code>
+          </dd>
+          <dt>Client ID</dt>
+          <dd>
+            <code>{app.clientId}</code>
+          </dd>
+          <dt>Client type</dt>
+          <dd>
+            {app.type === 'WEB' ? 'Confidential (client_secret_basic)' : 'Public (PKCE, no secret)'}
+          </dd>
+          <dt>Environment</dt>
+          <dd>{app.environment.toLowerCase()}</dd>
         </dl>
         <pre>{`import { createAuthClient } from '@authaas/sdk-node';
 
@@ -44,7 +63,9 @@ const auth = await createAuthClient({
 
       <section className="card stack">
         <h2>Danger zone</h2>
-        <p className="muted">Deleting an application revokes every token and session issued to it.</p>
+        <p className="muted">
+          Deleting an application revokes every token and session issued to it.
+        </p>
         <div>
           <ConfirmButton
             action={deleteApplication.bind(null, orgId, appId)}

@@ -19,24 +19,42 @@ export default async function AuditPage({
 
   return (
     <>
-      <p className="crumbs"><Link href="/">Organizations</Link> /</p>
+      <p className="crumbs">
+        <Link href="/">Organizations</Link> /
+      </p>
       <h1>{org.name}</h1>
       <nav className="tabs">
         <Link href={`/orgs/${orgId}`}>Applications</Link>
         <Link href={`/orgs/${orgId}/users`}>Users</Link>
-        <Link href={`/orgs/${orgId}/audit`} className="active">Audit log</Link>
+        <Link href={`/orgs/${orgId}/audit`} className="active">
+          Audit log
+        </Link>
       </nav>
       {events.length === 0 ? (
         <p className="muted">No events.</p>
       ) : (
         <table>
-          <thead><tr><th>Time</th><th>Action</th><th>Outcome</th><th>Target</th><th>IP</th></tr></thead>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Action</th>
+              <th>Outcome</th>
+              <th>Target</th>
+              <th>IP</th>
+            </tr>
+          </thead>
           <tbody>
             {events.map((e) => (
               <tr key={e.id}>
                 <td>{new Date(e.occurredAt).toLocaleString()}</td>
-                <td><code>{e.action}</code></td>
-                <td><span className={`badge ${e.outcome.toLowerCase()}`}>{e.outcome.toLowerCase()}</span></td>
+                <td>
+                  <code>{e.action}</code>
+                </td>
+                <td>
+                  <span className={`badge ${e.outcome.toLowerCase()}`}>
+                    {e.outcome.toLowerCase()}
+                  </span>
+                </td>
                 <td>{e.targetType ? `${e.targetType} ${e.targetId?.slice(0, 8) ?? ''}` : '—'}</td>
                 <td>{e.ip ?? '—'}</td>
               </tr>
@@ -45,7 +63,11 @@ export default async function AuditPage({
         </table>
       )}
       {events.length === 50 && last && (
-        <p><Link href={`/orgs/${orgId}/audit?before=${encodeURIComponent(last.occurredAt)}`}>Older events →</Link></p>
+        <p>
+          <Link href={`/orgs/${orgId}/audit?before=${encodeURIComponent(last.occurredAt)}`}>
+            Older events →
+          </Link>
+        </p>
       )}
     </>
   );

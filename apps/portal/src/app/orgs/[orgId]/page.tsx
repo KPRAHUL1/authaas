@@ -12,10 +12,14 @@ export default async function OrganizationPage({ params }: { params: Promise<{ o
 
   return (
     <>
-      <p className="crumbs"><Link href="/">Organizations</Link> /</p>
+      <p className="crumbs">
+        <Link href="/">Organizations</Link> /
+      </p>
       <h1>{org.name}</h1>
       <nav className="tabs">
-        <Link href={`/orgs/${orgId}`} className="active">Applications</Link>
+        <Link href={`/orgs/${orgId}`} className="active">
+          Applications
+        </Link>
         <Link href={`/orgs/${orgId}/users`}>Users</Link>
         <Link href={`/orgs/${orgId}/audit`}>Audit log</Link>
       </nav>
@@ -24,15 +28,24 @@ export default async function OrganizationPage({ params }: { params: Promise<{ o
       ) : (
         <table>
           <thead>
-            <tr><th>Name</th><th>Type</th><th>Environment</th><th>Client ID</th></tr>
+            <tr>
+              <th>Name</th>
+              <th>Type</th>
+              <th>Environment</th>
+              <th>Client ID</th>
+            </tr>
           </thead>
           <tbody>
             {apps.map((a) => (
               <tr key={a.id}>
-                <td><Link href={`/orgs/${orgId}/apps/${a.id}`}>{a.name}</Link></td>
+                <td>
+                  <Link href={`/orgs/${orgId}/apps/${a.id}`}>{a.name}</Link>
+                </td>
                 <td>{a.type}</td>
                 <td>{a.environment.toLowerCase()}</td>
-                <td><code>{a.clientId}</code></td>
+                <td>
+                  <code>{a.clientId}</code>
+                </td>
               </tr>
             ))}
           </tbody>

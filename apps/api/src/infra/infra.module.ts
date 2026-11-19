@@ -7,7 +7,12 @@ import { RedisService } from './redis.service.js';
 /** Process-wide singletons: validated config, database, Redis, rate limiting. */
 @Global()
 @Module({
-  providers: [{ provide: ENV, useFactory: () => loadEnv() }, PrismaService, RedisService, RateLimiter],
+  providers: [
+    { provide: ENV, useFactory: () => loadEnv() },
+    PrismaService,
+    RedisService,
+    RateLimiter,
+  ],
   exports: [ENV, PrismaService, RedisService, RateLimiter],
 })
 export class InfraModule {}

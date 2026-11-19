@@ -56,7 +56,8 @@ async function clear(base: string) {
 
 export const sessionStore = {
   get: () => read<PortalSession>('portal_session'),
-  set: (s: PortalSession) => write('portal_session', s, Math.max(60, s.expiresAt - Math.floor(Date.now() / 1000))),
+  set: (s: PortalSession) =>
+    write('portal_session', s, Math.max(60, s.expiresAt - Math.floor(Date.now() / 1000))),
   clear: () => clear('portal_session'),
 };
 

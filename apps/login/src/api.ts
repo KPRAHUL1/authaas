@@ -36,7 +36,7 @@ export function interactionApi(uid: string) {
 
   return {
     details: () => request<InteractionDetails>('GET', ''),
-    post: <T,>(path: string, body?: unknown) => request<T>('POST', path, body),
+    post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   };
 }
 

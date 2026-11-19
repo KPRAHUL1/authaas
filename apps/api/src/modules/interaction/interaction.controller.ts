@@ -1,6 +1,11 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Req, Res } from '@nestjs/common';
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server';
-import { ErrorCodes, otpCodeSchema, signupStartSchema, startContactVerificationSchema } from '@authaas/shared';
+import {
+  ErrorCodes,
+  otpCodeSchema,
+  signupStartSchema,
+  startContactVerificationSchema,
+} from '@authaas/shared';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { AppError } from '../../common/errors.js';
@@ -59,7 +64,11 @@ export class InteractionController {
   ) {}
 
   @Get()
-  async details(@Param('uid') uid: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  async details(
+    @Param('uid') uid: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     const details = await this.interaction(uid, req, res);
     const app = await this.prisma.application.findUnique({
       where: { clientId: String(details.params.client_id) },
@@ -76,9 +85,18 @@ export class InteractionController {
 
   @Post('login/options')
   @HttpCode(200)
-  async loginOptions(@Param('uid') uid: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  async loginOptions(
+    @Param('uid') uid: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     await this.interaction(uid, req, res);
-    await this.limiter.consume({ name: 'login:options', key: this.ip(req), max: 30, windowSeconds: MINUTE });
+    await this.limiter.consume({
+      name: 'login:options',
+      key: this.ip(req),
+      max: 30,
+      windowSeconds: MINUTE,
+    });
     return this.passkeys.authenticationOptions(uid);
   }
 
@@ -91,16 +109,27 @@ export class InteractionController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const details = await this.interaction(uid, req, res);
-    await this.limiter.consume({ name: 'login:verify', key: this.ip(req), max: 30, windowSeconds: MINUTE });
+    await this.limiter.consume({
+      name: 'login:verify',
+      key: this.ip(req),
+      max: 30,
+      windowSeconds: MINUTE,
+    });
     const { credential } = parse(credentialBody, body);
     let userId: string;
     try {
-      userId = await this.passkeys.verifyAuthentication(uid, credential as unknown as AuthenticationResponseJSON);
+      userId = await this.passkeys.verifyAuthentication(
+        uid,
+        credential as unknown as AuthenticationResponseJSON,
+      );
     } catch (err) {
       await this.audit.record({
         action: 'auth.passkey_login',
         outcome: 'FAILURE',
-        metadata: { reason: err instanceof AppError ? err.code : 'error', clientId: String(details.params.client_id) },
+        metadata: {
+          reason: err instanceof AppError ? err.code : 'error',
+          clientId: String(details.params.client_id),
+        },
         meta: requestMeta(req),
       });
       throw err;
@@ -119,15 +148,26 @@ export class InteractionController {
     @Res({ passthrough: true }) res: Response,
   ) {
     await this.interaction(uid, req, res);
-    await this.limiter.consume({ name: 'signup', key: this.ip(req), max: 10, windowSeconds: 10 * MINUTE });
+    await this.limiter.consume({
+      name: 'signup',
+      key: this.ip(req),
+      max: 10,
+      windowSeconds: 10 * MINUTE,
+    });
     const { displayName } = parse(signupStartSchema, body ?? {});
     const userHandle = this.users.newUserHandle();
     await this.redis.putJson(
       `ix:signup:${uid}`,
-      { userHandle: Buffer.from(userHandle).toString('base64url'), displayName } satisfies SignupState,
+      {
+        userHandle: Buffer.from(userHandle).toString('base64url'),
+        displayName,
+      } satisfies SignupState,
       STATE_TTL_SECONDS,
     );
-    return this.passkeys.registrationOptions(uid, { userHandle, name: displayName ?? 'AuthaaS account' });
+    return this.passkeys.registrationOptions(uid, {
+      userHandle,
+      name: displayName ?? 'AuthaaS account',
+    });
   }
 
   @Post('signup/verify')
@@ -142,14 +182,26 @@ export class InteractionController {
     const { credential } = parse(credentialBody, body);
     const state = await this.redis.takeJson<SignupState>(`ix:signup:${uid}`);
     if (!state) throw expired();
-    const newCredential = await this.passkeys.verifyRegistration(uid, credential as unknown as RegistrationResponseJSON);
+    const newCredential = await this.passkeys.verifyRegistration(
+      uid,
+      credential as unknown as RegistrationResponseJSON,
+    );
     const user = await this.users.createWithPasskey(
       Buffer.from(state.userHandle, 'base64url'),
       state.displayName,
       newCredential,
     );
-    await this.redis.putJson(`ix:user:${uid}`, { userId: user.id } satisfies InteractionUser, STATE_TTL_SECONDS);
-    await this.audit.record({ action: 'user.signup', outcome: 'SUCCESS', actorUserId: user.id, meta: requestMeta(req) });
+    await this.redis.putJson(
+      `ix:user:${uid}`,
+      { userId: user.id } satisfies InteractionUser,
+      STATE_TTL_SECONDS,
+    );
+    await this.audit.record({
+      action: 'user.signup',
+      outcome: 'SUCCESS',
+      actorUserId: user.id,
+      meta: requestMeta(req),
+    });
     return { next: 'recovery' };
   }
 
@@ -165,6 +217,7 @@ export class InteractionController {
     await this.interaction(uid, req, res);
     const { userId } = await this.interactionUser(uid);
     const target = parse(startContactVerificationSchema, body);
+    this.otp.assertDeliverable(target.type);
     await this.limiter.consume(
       { name: 'otp:send:ip', key: this.ip(req), max: 10, windowSeconds: 10 * MINUTE },
       { name: 'otp:send:target', key: target.value, max: 3, windowSeconds: 10 * MINUTE },
@@ -184,7 +237,12 @@ export class InteractionController {
     await this.interaction(uid, req, res);
     const { userId } = await this.interactionUser(uid);
     const { code } = parse(otpCodeSchema, body);
-    await this.limiter.consume({ name: 'otp:verify', key: this.ip(req), max: 20, windowSeconds: 10 * MINUTE });
+    await this.limiter.consume({
+      name: 'otp:verify',
+      key: this.ip(req),
+      max: 20,
+      windowSeconds: 10 * MINUTE,
+    });
     const target = await this.otp.verify(`contact:${uid}`, code);
     const contact = await this.users.addVerifiedContact(userId, target.type, target.value);
     await this.audit.record({
@@ -200,7 +258,11 @@ export class InteractionController {
 
   @Post('signup/finish')
   @HttpCode(200)
-  async signupFinish(@Param('uid') uid: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  async signupFinish(
+    @Param('uid') uid: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     const details = await this.interaction(uid, req, res);
     const { userId } = await this.interactionUser(uid);
     await this.redis.del(`ix:user:${uid}`);
@@ -220,6 +282,7 @@ export class InteractionController {
   ) {
     await this.interaction(uid, req, res);
     const target = parse(startContactVerificationSchema, body);
+    this.otp.assertDeliverable(target.type);
     await this.limiter.consume(
       { name: 'recovery:ip', key: this.ip(req), max: 5, windowSeconds: 10 * MINUTE },
       { name: 'recovery:target', key: target.value, max: 3, windowSeconds: 60 * MINUTE },
@@ -245,10 +308,19 @@ export class InteractionController {
   ) {
     await this.interaction(uid, req, res);
     const { code } = parse(otpCodeSchema, body);
-    await this.limiter.consume({ name: 'otp:verify', key: this.ip(req), max: 20, windowSeconds: 10 * MINUTE });
+    await this.limiter.consume({
+      name: 'otp:verify',
+      key: this.ip(req),
+      max: 20,
+      windowSeconds: 10 * MINUTE,
+    });
     const { userId } = await this.otp.verify(`recovery:${uid}`, code);
     const user = await this.users.getActive(userId!);
-    await this.redis.putJson(`ix:recovery:${uid}`, { userId: user.id } satisfies InteractionUser, STATE_TTL_SECONDS);
+    await this.redis.putJson(
+      `ix:recovery:${uid}`,
+      { userId: user.id } satisfies InteractionUser,
+      STATE_TTL_SECONDS,
+    );
     // Recovery grants exactly one thing: enrolling a new passkey.
     return this.passkeys.registrationOptions(uid, {
       userHandle: new Uint8Array(user.userHandle),
@@ -269,7 +341,10 @@ export class InteractionController {
     const { credential } = parse(credentialBody, body);
     const state = await this.redis.takeJson<InteractionUser>(`ix:recovery:${uid}`);
     if (!state) throw expired();
-    const newCredential = await this.passkeys.verifyRegistration(uid, credential as unknown as RegistrationResponseJSON);
+    const newCredential = await this.passkeys.verifyRegistration(
+      uid,
+      credential as unknown as RegistrationResponseJSON,
+    );
     const passkey = await this.users.addPasskey(state.userId, newCredential);
     await this.audit.record({
       action: 'recovery.completed',
@@ -292,13 +367,20 @@ export class InteractionController {
   /** Grants what the client requested. A consent screen replaces this auto-approval later. */
   @Post('consent')
   @HttpCode(200)
-  async consent(@Param('uid') uid: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  async consent(
+    @Param('uid') uid: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     const details = await this.interaction(uid, req, res);
     if (details.prompt.name !== 'consent' || !details.session?.accountId) throw expired();
     const { Grant } = this.oidc.provider;
     const grant = details.grantId
       ? await Grant.find(details.grantId)
-      : new Grant({ accountId: details.session.accountId, clientId: String(details.params.client_id) });
+      : new Grant({
+          accountId: details.session.accountId,
+          clientId: String(details.params.client_id),
+        });
     if (!grant) throw expired();
 
     const missing = details.prompt.details as {
@@ -312,15 +394,24 @@ export class InteractionController {
       grant.addResourceScope(indicator, scopes.join(' '));
     }
     const grantId = await grant.save();
-    const redirectTo = await this.interactionResult(req, res, { consent: { grantId } }, {
-      mergeWithLastSubmission: true,
-    });
+    const redirectTo = await this.interactionResult(
+      req,
+      res,
+      { consent: { grantId } },
+      {
+        mergeWithLastSubmission: true,
+      },
+    );
     return { redirectTo };
   }
 
   @Post('abort')
   @HttpCode(200)
-  async abort(@Param('uid') uid: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  async abort(
+    @Param('uid') uid: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     await this.interaction(uid, req, res);
     const redirectTo = await this.interactionResult(
       req,
@@ -362,7 +453,11 @@ export class InteractionController {
     const clientId = String(details.params.client_id);
     const app = await this.prisma.application.findUnique({ where: { clientId } });
     if (app && !app.firstParty) {
-      await this.users.linkOrganization(app.organizationId, userId, this.oidc.subjectFor(app.organizationId, userId));
+      await this.users.linkOrganization(
+        app.organizationId,
+        userId,
+        this.oidc.subjectFor(app.organizationId, userId),
+      );
     }
     const redirectTo = await this.interactionResult(
       req,

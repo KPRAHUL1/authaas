@@ -40,7 +40,13 @@ export const contactTypeSchema = z.enum(['EMAIL', 'PHONE']);
 export const startContactVerificationSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('EMAIL'), value: z.string().trim().toLowerCase().email().max(254) }),
   // E.164
-  z.object({ type: z.literal('PHONE'), value: z.string().trim().regex(/^\+[1-9]\d{6,14}$/) }),
+  z.object({
+    type: z.literal('PHONE'),
+    value: z
+      .string()
+      .trim()
+      .regex(/^\+[1-9]\d{6,14}$/),
+  }),
 ]);
 export type StartContactVerificationInput = z.infer<typeof startContactVerificationSchema>;
 

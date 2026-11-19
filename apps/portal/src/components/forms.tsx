@@ -53,7 +53,12 @@ export function CreateApplicationForm({ action }: { action: FormAction }) {
       </div>
       <label>
         Redirect URIs <span className="muted">(one per line, exact match)</span>
-        <textarea name="redirectUris" required rows={2} placeholder="https://app.example.com/callback" />
+        <textarea
+          name="redirectUris"
+          required
+          rows={2}
+          placeholder="https://app.example.com/callback"
+        />
       </label>
       <label>
         Post-logout redirect URIs <span className="muted">(optional)</span>
@@ -63,8 +68,14 @@ export function CreateApplicationForm({ action }: { action: FormAction }) {
         Allowed CORS origins <span className="muted">(SPA only, optional)</span>
         <textarea name="allowedOrigins" rows={1} placeholder="https://app.example.com" />
       </label>
-      <button type="submit" disabled={pending}>Create application</button>
-      {state.error && <p className="error" role="alert">{state.error}</p>}
+      <button type="submit" disabled={pending}>
+        Create application
+      </button>
+      {state.error && (
+        <p className="error" role="alert">
+          {state.error}
+        </p>
+      )}
       <SecretOnce clientId={state.clientId} secret={state.secret} />
     </form>
   );
@@ -75,7 +86,12 @@ export function ApplicationSettingsForm({
   defaults,
 }: {
   action: FormAction;
-  defaults: { name: string; redirectUris: string[]; postLogoutRedirectUris: string[]; allowedOrigins: string[] };
+  defaults: {
+    name: string;
+    redirectUris: string[];
+    postLogoutRedirectUris: string[];
+    allowedOrigins: string[];
+  };
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   return (
@@ -87,19 +103,42 @@ export function ApplicationSettingsForm({
       </label>
       <label>
         Redirect URIs
-        <textarea name="redirectUris" defaultValue={defaults.redirectUris.join('\n')} rows={3} required />
+        <textarea
+          name="redirectUris"
+          defaultValue={defaults.redirectUris.join('\n')}
+          rows={3}
+          required
+        />
       </label>
       <label>
         Post-logout redirect URIs
-        <textarea name="postLogoutRedirectUris" defaultValue={defaults.postLogoutRedirectUris.join('\n')} rows={2} />
+        <textarea
+          name="postLogoutRedirectUris"
+          defaultValue={defaults.postLogoutRedirectUris.join('\n')}
+          rows={2}
+        />
       </label>
       <label>
         Allowed CORS origins
-        <textarea name="allowedOrigins" defaultValue={defaults.allowedOrigins.join('\n')} rows={2} />
+        <textarea
+          name="allowedOrigins"
+          defaultValue={defaults.allowedOrigins.join('\n')}
+          rows={2}
+        />
       </label>
-      <button type="submit" disabled={pending}>Save</button>
-      {state.error && <p className="error" role="alert">{state.error}</p>}
-      {state.ok && <p className="success" role="status">Saved.</p>}
+      <button type="submit" disabled={pending}>
+        Save
+      </button>
+      {state.error && (
+        <p className="error" role="alert">
+          {state.error}
+        </p>
+      )}
+      {state.ok && (
+        <p className="success" role="status">
+          Saved.
+        </p>
+      )}
     </form>
   );
 }
@@ -126,7 +165,15 @@ export function RotateSecretButton({ action }: { action: () => Promise<ActionSta
   );
 }
 
-export function ConfirmButton({ action, label, confirm }: { action: () => Promise<unknown>; label: string; confirm: string }) {
+export function ConfirmButton({
+  action,
+  label,
+  confirm,
+}: {
+  action: () => Promise<unknown>;
+  label: string;
+  confirm: string;
+}) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string>();
   return (
@@ -182,7 +229,13 @@ export function AddContactForm({
       >
         <label>
           Code sent to {value}
-          <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} maxLength={6} inputMode="numeric" required />
+          <input
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+            maxLength={6}
+            inputMode="numeric"
+            required
+          />
         </label>
         <button disabled={pending || code.length !== 6}>Verify</button>
         {error && <p className="error">{error}</p>}
@@ -211,7 +264,12 @@ export function AddContactForm({
       </label>
       <label>
         {type === 'EMAIL' ? 'Email' : 'Phone (E.164)'}
-        <input value={value} onChange={(e) => setValue(e.target.value)} type={type === 'EMAIL' ? 'email' : 'tel'} required />
+        <input
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          type={type === 'EMAIL' ? 'email' : 'tel'}
+          required
+        />
       </label>
       <button disabled={pending}>Send code</button>
       {error && <p className="error">{error}</p>}

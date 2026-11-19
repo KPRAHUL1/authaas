@@ -1,3 +1,4 @@
+import { DecryptCommand, EncryptCommand, KMSClient } from '@aws-sdk/client-kms';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
 /** Wraps private key material at rest. LocalKeyEncrypter today; a KMS-backed one in AWS. */
@@ -27,5 +28,38 @@ export class LocalKeyEncrypter implements KeyEncrypter {
     const decipher = createDecipheriv('aes-256-gcm', this.key, raw.subarray(0, 12));
     decipher.setAuthTag(raw.subarray(12, 28));
     return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8');
+  }
+}
+
+/**
+ * AWS KMS: the private key is encrypted directly under a KMS key, so no key-encryption key
+ * ever exists outside KMS. Decrypt runs once per process start (and per rotation).
+ */
+export class KmsKeyEncrypter implements KeyEncrypter {
+  private readonly client = new KMSClient({});
+  private readonly context = { purpose: 'authaas-token-signing-key' };
+
+  constructor(private readonly keyId: string) {}
+
+  async encrypt(plaintext: string) {
+    const out = await this.client.send(
+      new EncryptCommand({
+        KeyId: this.keyId,
+        Plaintext: Buffer.from(plaintext),
+        EncryptionContext: this.context,
+      }),
+    );
+    return Buffer.from(out.CiphertextBlob!).toString('base64url');
+  }
+
+  async decrypt(ciphertext: string) {
+    const out = await this.client.send(
+      new DecryptCommand({
+        KeyId: this.keyId,
+        CiphertextBlob: Buffer.from(ciphertext, 'base64url'),
+        EncryptionContext: this.context,
+      }),
+    );
+    return Buffer.from(out.Plaintext!).toString('utf8');
   }
 }

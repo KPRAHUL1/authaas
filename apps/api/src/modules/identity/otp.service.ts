@@ -16,7 +16,8 @@ export interface OtpTarget {
   userId?: string;
 }
 
-const invalid = () => new AppError(ErrorCodes.OTP_INVALID, 'That code is incorrect or has expired.');
+const invalid = () =>
+  new AppError(ErrorCodes.OTP_INVALID, 'That code is incorrect or has expired.');
 
 /** Six-digit one-time codes, stored hashed, max 5 attempts, 10-minute lifetime, single use. */
 @Injectable()
@@ -25,6 +26,11 @@ export class OtpService {
     private readonly redis: RedisService,
     private readonly notifications: NotificationService,
   ) {}
+
+  /** Fails fast for channels this deployment cannot deliver to (e.g. SMS disabled). */
+  assertDeliverable(type: ContactType) {
+    this.notifications.assertDeliverable(type);
+  }
 
   async send(key: string, target: OtpTarget, purpose: string): Promise<void> {
     const code = otpCode();

@@ -16,9 +16,17 @@ export class AppError extends Error {
     return new AppError(ErrorCodes.NOT_FOUND, `${what} not found`, HttpStatus.NOT_FOUND);
   }
   static forbidden() {
-    return new AppError(ErrorCodes.FORBIDDEN, 'You do not have access to this resource', HttpStatus.FORBIDDEN);
+    return new AppError(
+      ErrorCodes.FORBIDDEN,
+      'You do not have access to this resource',
+      HttpStatus.FORBIDDEN,
+    );
   }
   static unauthenticated() {
-    return new AppError(ErrorCodes.UNAUTHENTICATED, 'Authentication required', HttpStatus.UNAUTHORIZED);
+    return new AppError(
+      ErrorCodes.UNAUTHENTICATED,
+      'Authentication required',
+      HttpStatus.UNAUTHORIZED,
+    );
   }
 }

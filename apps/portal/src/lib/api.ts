@@ -15,7 +15,10 @@ export class ApiError extends Error {
 }
 
 /** Server-side call to the management API with the signed-in user's access token. */
-export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function api<T>(
+  path: string,
+  init: { method?: string; body?: unknown } = {},
+): Promise<T> {
   const session = await sessionStore.get();
   if (!session || session.expiresAt <= Math.floor(Date.now() / 1000) + 10) redirect('/auth/login');
 

@@ -62,7 +62,10 @@ export class ApplicationService {
   constructor(private readonly prisma: PrismaService) {}
 
   list(organizationId: string) {
-    return this.prisma.application.findMany({ where: { organizationId }, orderBy: { createdAt: 'asc' } });
+    return this.prisma.application.findMany({
+      where: { organizationId },
+      orderBy: { createdAt: 'asc' },
+    });
   }
 
   async get(organizationId: string, id: string) {
@@ -100,7 +103,8 @@ export class ApplicationService {
 
   async rotateSecret(organizationId: string, id: string) {
     const app = await this.get(organizationId, id);
-    if (app.type !== 'WEB') throw invalid('Only web (confidential) applications have a client secret');
+    if (app.type !== 'WEB')
+      throw invalid('Only web (confidential) applications have a client secret');
     const secret = randomToken(32);
     const updated = await this.prisma.application.update({
       where: { id: app.id },
@@ -113,7 +117,8 @@ export class ApplicationService {
     const app = await this.get(organizationId, id);
     await this.prisma.$transaction([
       // Invalidate every token and grant issued to this client.
-      this.prisma.$executeRaw`DELETE FROM oidc_payloads WHERE payload->>'clientId' = ${app.clientId}`,
+      this.prisma
+        .$executeRaw`DELETE FROM oidc_payloads WHERE payload->>'clientId' = ${app.clientId}`,
       this.prisma.application.delete({ where: { id: app.id } }),
     ]);
   }

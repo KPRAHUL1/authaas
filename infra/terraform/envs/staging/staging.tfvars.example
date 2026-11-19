@@ -1,0 +1,18 @@
+# Copy to staging.tfvars (git-ignored) and fill in.
+region           = "us-east-1"
+hosted_zone_name = "example.com"
+auth_domain      = "auth.staging.example.com"
+portal_domain    = "portal.staging.example.com"
+
+# From `terraform output ecr_repositories` in infra/terraform/bootstrap.
+ecr_repository_urls = {
+  api    = "123456789012.dkr.ecr.us-east-1.amazonaws.com/authaas/api"
+  login  = "123456789012.dkr.ecr.us-east-1.amazonaws.com/authaas/login"
+  portal = "123456789012.dkr.ecr.us-east-1.amazonaws.com/authaas/portal"
+}
+# Git SHA of images already pushed to ECR (first apply only; CI deploys afterwards).
+initial_image_tag = "replace-with-git-sha"
+
+alarm_email  = "oncall@example.com"
+mail_from    = "AuthaaS <no-reply@staging.example.com>"
+sms_provider = "disabled"

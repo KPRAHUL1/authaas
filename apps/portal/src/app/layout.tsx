@@ -12,7 +12,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang="en">
       <body>
         <header className="topbar">
-          <Link href="/" className="brand">AuthaaS</Link>
+          <Link href="/" className="brand">
+            AuthaaS
+          </Link>
           {session && (
             <nav>
               <Link href="/">Organizations</Link>

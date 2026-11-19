@@ -18,7 +18,8 @@ const credentialData = (c: NewCredential, label: string) => ({
   label,
 });
 
-const defaultLabel = (c: NewCredential) => (c.deviceType === 'multiDevice' ? 'Synced passkey' : 'Device passkey');
+const defaultLabel = (c: NewCredential) =>
+  c.deviceType === 'multiDevice' ? 'Synced passkey' : 'Device passkey';
 
 @Injectable()
 export class UserService {
@@ -34,7 +35,11 @@ export class UserService {
   }
 
   /** Creates a user and their first passkey atomically. */
-  async createWithPasskey(userHandle: Uint8Array, displayName: string | undefined, credential: NewCredential) {
+  async createWithPasskey(
+    userHandle: Uint8Array,
+    displayName: string | undefined,
+    credential: NewCredential,
+  ) {
     return this.prisma.user.create({
       data: {
         userHandle: Buffer.from(userHandle),
@@ -53,7 +58,11 @@ export class UserService {
   async getActive(userId: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user || user.status !== 'ACTIVE') {
-      throw new AppError(ErrorCodes.ACCOUNT_DISABLED, 'This account is unavailable.', HttpStatus.FORBIDDEN);
+      throw new AppError(
+        ErrorCodes.ACCOUNT_DISABLED,
+        'This account is unavailable.',
+        HttpStatus.FORBIDDEN,
+      );
     }
     return user;
   }
@@ -61,7 +70,14 @@ export class UserService {
   listPasskeys(userId: string) {
     return this.prisma.passkeyCredential.findMany({
       where: { userId, revokedAt: null },
-      select: { id: true, label: true, deviceType: true, backedUp: true, createdAt: true, lastUsedAt: true },
+      select: {
+        id: true,
+        label: true,
+        deviceType: true,
+        backedUp: true,
+        createdAt: true,
+        lastUsedAt: true,
+      },
       orderBy: { createdAt: 'asc' },
     });
   }
@@ -75,9 +91,16 @@ export class UserService {
       });
       if (!active.some((p) => p.id === passkeyId)) throw AppError.notFound('Passkey');
       if (active.length === 1) {
-        throw new AppError(ErrorCodes.LAST_PASSKEY, 'Add another passkey before removing your last one.', HttpStatus.CONFLICT);
+        throw new AppError(
+          ErrorCodes.LAST_PASSKEY,
+          'Add another passkey before removing your last one.',
+          HttpStatus.CONFLICT,
+        );
       }
-      await tx.passkeyCredential.update({ where: { id: passkeyId }, data: { revokedAt: new Date() } });
+      await tx.passkeyCredential.update({
+        where: { id: passkeyId },
+        data: { revokedAt: new Date() },
+      });
     });
   }
 
@@ -91,16 +114,26 @@ export class UserService {
 
   /** Called only after the user proved control of the address with a one-time code. */
   async addVerifiedContact(userId: string, type: ContactType, value: string) {
-    const existing = await this.prisma.verifiedContact.findUnique({ where: { type_value: { type, value } } });
+    const existing = await this.prisma.verifiedContact.findUnique({
+      where: { type_value: { type, value } },
+    });
     if (existing && existing.userId !== userId) {
-      throw new AppError(ErrorCodes.CONFLICT, 'This address is already linked to another account.', HttpStatus.CONFLICT);
+      throw new AppError(
+        ErrorCodes.CONFLICT,
+        'This address is already linked to another account.',
+        HttpStatus.CONFLICT,
+      );
     }
     if (existing) return existing;
-    return this.prisma.verifiedContact.create({ data: { userId, type, value, verifiedAt: new Date() } });
+    return this.prisma.verifiedContact.create({
+      data: { userId, type, value, verifiedAt: new Date() },
+    });
   }
 
   async removeContact(userId: string, contactId: string) {
-    const { count } = await this.prisma.verifiedContact.deleteMany({ where: { id: contactId, userId } });
+    const { count } = await this.prisma.verifiedContact.deleteMany({
+      where: { id: contactId, userId },
+    });
     if (count === 0) throw AppError.notFound('Recovery method');
   }
 
@@ -126,7 +159,9 @@ export class UserService {
       contacts.map((c) =>
         this.notifications
           .send(c.type, c.value, 'Security alert for your AuthaaS account', message)
-          .catch((err: unknown) => this.logger.error({ err, userId }, 'Security notification failed')),
+          .catch((err: unknown) =>
+            this.logger.error({ err, userId }, 'Security notification failed'),
+          ),
       ),
     );
   }
