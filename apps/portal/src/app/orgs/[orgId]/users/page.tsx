@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { api, type Organization, type OrgUser } from '@/lib/api';
+import { ui } from '@/lib/ui';
 
 export default async function UsersPage({ params }: { params: Promise<{ orgId: string }> }) {
   const { orgId } = await params;
@@ -9,40 +10,47 @@ export default async function UsersPage({ params }: { params: Promise<{ orgId: s
   ]);
   return (
     <>
-      <p className="crumbs">
-        <Link href="/">Organizations</Link> /
+      <p className={ui.crumbs}>
+        <Link className={ui.a} href="/">
+          Organizations
+        </Link>{' '}
+        /
       </p>
-      <h1>{org.name}</h1>
-      <nav className="tabs">
-        <Link href={`/orgs/${orgId}`}>Applications</Link>
-        <Link href={`/orgs/${orgId}/users`} className="active">
+      <h1 className={ui.h1}>{org.name}</h1>
+      <nav className={ui.tabs}>
+        <Link className={ui.tab} href={`/orgs/${orgId}`}>
+          Applications
+        </Link>
+        <Link href={`/orgs/${orgId}/users`} className={ui.tabActive}>
           Users
         </Link>
-        <Link href={`/orgs/${orgId}/audit`}>Audit log</Link>
+        <Link className={ui.tab} href={`/orgs/${orgId}/audit`}>
+          Audit log
+        </Link>
       </nav>
-      <p className="muted">
+      <p className={ui.muted}>
         People who signed in to your applications. Each is identified by a pairwise subject that is
         unique to your organization.
       </p>
       {users.length === 0 ? (
-        <p className="muted">Nobody has signed in yet.</p>
+        <p className={ui.muted}>Nobody has signed in yet.</p>
       ) : (
-        <table>
+        <table className={ui.table}>
           <thead>
             <tr>
-              <th>Subject (sub)</th>
-              <th>First seen</th>
-              <th>Last seen</th>
+              <th className={ui.th}>Subject (sub)</th>
+              <th className={ui.th}>First seen</th>
+              <th className={ui.th}>Last seen</th>
             </tr>
           </thead>
           <tbody>
             {users.map((u) => (
               <tr key={u.subject}>
-                <td>
-                  <code>{u.subject}</code>
+                <td className={ui.td}>
+                  <code className={ui.code}>{u.subject}</code>
                 </td>
-                <td>{new Date(u.firstSeenAt).toLocaleString()}</td>
-                <td>{new Date(u.lastSeenAt).toLocaleString()}</td>
+                <td className={ui.td}>{new Date(u.firstSeenAt).toLocaleString()}</td>
+                <td className={ui.td}>{new Date(u.lastSeenAt).toLocaleString()}</td>
               </tr>
             ))}
           </tbody>

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { createApplication } from '@/app/actions';
 import { CreateApplicationForm } from '@/components/forms';
 import { api, type Application, type Organization } from '@/lib/api';
+import { ui } from '@/lib/ui';
 
 export default async function OrganizationPage({ params }: { params: Promise<{ orgId: string }> }) {
   const { orgId } = await params;
@@ -12,39 +13,48 @@ export default async function OrganizationPage({ params }: { params: Promise<{ o
 
   return (
     <>
-      <p className="crumbs">
-        <Link href="/">Organizations</Link> /
+      <p className={ui.crumbs}>
+        <Link className={ui.a} href="/">
+          Organizations
+        </Link>{' '}
+        /
       </p>
-      <h1>{org.name}</h1>
-      <nav className="tabs">
-        <Link href={`/orgs/${orgId}`} className="active">
+      <h1 className={ui.h1}>{org.name}</h1>
+      <nav className={ui.tabs}>
+        <Link href={`/orgs/${orgId}`} className={ui.tabActive}>
           Applications
         </Link>
-        <Link href={`/orgs/${orgId}/users`}>Users</Link>
-        <Link href={`/orgs/${orgId}/audit`}>Audit log</Link>
+        <Link className={ui.tab} href={`/orgs/${orgId}/users`}>
+          Users
+        </Link>
+        <Link className={ui.tab} href={`/orgs/${orgId}/audit`}>
+          Audit log
+        </Link>
       </nav>
       {apps.length === 0 ? (
-        <p className="muted">No applications yet.</p>
+        <p className={ui.muted}>No applications yet.</p>
       ) : (
-        <table>
+        <table className={ui.table}>
           <thead>
             <tr>
-              <th>Name</th>
-              <th>Type</th>
-              <th>Environment</th>
-              <th>Client ID</th>
+              <th className={ui.th}>Name</th>
+              <th className={ui.th}>Type</th>
+              <th className={ui.th}>Environment</th>
+              <th className={ui.th}>Client ID</th>
             </tr>
           </thead>
           <tbody>
             {apps.map((a) => (
               <tr key={a.id}>
-                <td>
-                  <Link href={`/orgs/${orgId}/apps/${a.id}`}>{a.name}</Link>
+                <td className={ui.td}>
+                  <Link className={ui.a} href={`/orgs/${orgId}/apps/${a.id}`}>
+                    {a.name}
+                  </Link>
                 </td>
-                <td>{a.type}</td>
-                <td>{a.environment.toLowerCase()}</td>
-                <td>
-                  <code>{a.clientId}</code>
+                <td className={ui.td}>{a.type}</td>
+                <td className={ui.td}>{a.environment.toLowerCase()}</td>
+                <td className={ui.td}>
+                  <code className={ui.code}>{a.clientId}</code>
                 </td>
               </tr>
             ))}

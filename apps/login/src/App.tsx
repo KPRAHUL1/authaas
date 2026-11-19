@@ -7,6 +7,7 @@ import {
   type PublicKeyCredentialRequestOptionsJSON,
 } from '@simplewebauthn/browser';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { ui } from './ui.js';
 import { ApiError, interactionApi, type InteractionApi, type InteractionDetails } from './api.js';
 
 type Step =
@@ -83,7 +84,7 @@ export function App() {
   if (!browserSupportsWebAuthn()) {
     return (
       <Card title="Passkeys are not supported">
-        <p>
+        <p className={ui.text}>
           This browser cannot use passkeys. Please use an up-to-date version of Chrome, Safari, Edge
           or Firefox.
         </p>
@@ -94,7 +95,9 @@ export function App() {
   if (step === 'fatal' || !api || !details) {
     return (
       <Card title="This sign-in link has expired">
-        <p>{error ?? 'Return to the application and start signing in again.'}</p>
+        <p className={ui.text}>
+          {error ?? 'Return to the application and start signing in again.'}
+        </p>
       </Card>
     );
   }
@@ -144,22 +147,22 @@ function Consent({
   const deny = run(async () => go(await api.post<Redirect>('/abort')));
   return (
     <>
-      <p>
+      <p className={ui.text}>
         <strong>{appName}</strong> will be able to:
       </p>
-      <ul className="scopes">
+      <ul className={ui.scopes}>
         {scopes.map((s) => (
           <li key={s.scope}>{s.description}</li>
         ))}
       </ul>
-      <button className="primary" onClick={allow} disabled={busy} autoFocus>
+      <button className={ui.primary} onClick={allow} disabled={busy} autoFocus>
         Allow
       </button>
-      <button className="secondary" onClick={deny} disabled={busy}>
+      <button className={ui.secondary} onClick={deny} disabled={busy}>
         Deny
       </button>
       <ErrorText error={error} />
-      <p className="hint">
+      <p className={ui.hint}>
         Only allow apps you trust. You can remove access at any time from your AuthaaS account.
       </p>
     </>
@@ -191,18 +194,18 @@ function Home({
   const cancel = run(async () => go(await api.post<Redirect>('/abort')));
   return (
     <>
-      <button className="primary" onClick={signIn} disabled={busy} autoFocus>
+      <button className={ui.primary} onClick={signIn} disabled={busy} autoFocus>
         Sign in with a passkey
       </button>
       <ErrorText error={error} />
-      <button className="secondary" onClick={onSignup} disabled={busy}>
+      <button className={ui.secondary} onClick={onSignup} disabled={busy}>
         Create an account
       </button>
-      <div className="links">
-        <button className="link" onClick={onRecover} disabled={busy}>
+      <div className={ui.links}>
+        <button className={ui.link} onClick={onRecover} disabled={busy}>
           Lost your passkey?
         </button>
-        <button className="link" onClick={cancel} disabled={busy}>
+        <button className={ui.link} onClick={cancel} disabled={busy}>
           Cancel
         </button>
       </div>
@@ -234,14 +237,15 @@ function Signup({
     })();
   };
   return (
-    <form onSubmit={submit}>
-      <p>
+    <form className={ui.form} onSubmit={submit}>
+      <p className={ui.text}>
         No password needed. Your device unlocks your account with your fingerprint, face or screen
         lock.
       </p>
-      <label>
-        Name <span className="hint">(optional)</span>
+      <label className={ui.label}>
+        Name <span className={ui.hint}>(optional)</span>
         <input
+          className={ui.input}
           value={displayName}
           onChange={(e) => setDisplayName(e.target.value)}
           maxLength={64}
@@ -249,12 +253,12 @@ function Signup({
           autoFocus
         />
       </label>
-      <button className="primary" type="submit" disabled={busy}>
+      <button className={ui.primary} type="submit" disabled={busy}>
         Create a passkey
       </button>
       <ErrorText error={error} />
-      <div className="links">
-        <button type="button" className="link" onClick={onBack}>
+      <div className={ui.links}>
+        <button type="button" className={ui.link} onClick={onBack}>
           Back
         </button>
       </div>
@@ -284,30 +288,32 @@ function ContactForm({
   if (!sent) {
     return (
       <form
+        className={ui.form}
         onSubmit={async (e) => {
           e.preventDefault();
           setSent(await onSend({ type, value: value.trim() }));
         }}
       >
-        <div className="tabs" role="radiogroup" aria-label="Recovery method">
+        <div className={ui.tabs} role="radiogroup" aria-label="Recovery method">
           {(['EMAIL', 'PHONE'] as const).map((t) => (
             <button
               key={t}
               type="button"
               role="radio"
               aria-checked={type === t}
-              className={type === t ? 'tab active' : 'tab'}
+              className={type === t ? ui.tabActive : ui.tab}
               onClick={() => setType(t)}
             >
               {t === 'EMAIL' ? 'Email' : 'Phone'}
             </button>
           ))}
         </div>
-        <label>
+        <label className={ui.label}>
           {type === 'EMAIL'
             ? 'Email address'
             : 'Phone number (with country code, e.g. +14155550123)'}
           <input
+            className={ui.input}
             type={type === 'EMAIL' ? 'email' : 'tel'}
             autoComplete={type === 'EMAIL' ? 'email' : 'tel'}
             value={value}
@@ -316,7 +322,7 @@ function ContactForm({
             autoFocus
           />
         </label>
-        <button className="primary" type="submit" disabled={busy || !value.trim()}>
+        <button className={ui.primary} type="submit" disabled={busy || !value.trim()}>
           Send code
         </button>
         <ErrorText error={error} />
@@ -325,17 +331,19 @@ function ContactForm({
   }
   return (
     <form
+      className={ui.form}
       onSubmit={(e) => {
         e.preventDefault();
         onVerify(code);
       }}
     >
-      <p>
+      <p className={ui.text}>
         If <strong>{value}</strong> can receive messages, we sent it a 6-digit code.
       </p>
-      <label>
+      <label className={ui.label}>
         Code
         <input
+          className={ui.input}
           inputMode="numeric"
           autoComplete="one-time-code"
           pattern="\d{6}"
@@ -346,14 +354,14 @@ function ContactForm({
           autoFocus
         />
       </label>
-      <button className="primary" type="submit" disabled={busy || code.length !== 6}>
+      <button className={ui.primary} type="submit" disabled={busy || code.length !== 6}>
         {submitLabel}
       </button>
       <ErrorText error={error} />
-      <div className="links">
+      <div className={ui.links}>
         <button
           type="button"
-          className="link"
+          className={ui.link}
           onClick={() => {
             setSent(false);
             setCode('');
@@ -387,11 +395,11 @@ function AddRecovery({ api, busy, error, run, go }: StepProps) {
 
   return (
     <>
-      <p>
+      <p className={ui.text}>
         Your passkey is ready. Add an email or phone so you can get back in if you lose your device.
       </p>
       {added.length > 0 && (
-        <ul className="added">
+        <ul className={ui.added}>
           {added.map((a) => (
             <li key={a}>✓ {a}</li>
           ))}
@@ -406,15 +414,15 @@ function AddRecovery({ api, busy, error, run, go }: StepProps) {
           submitLabel="Verify"
         />
       ) : (
-        <button className="secondary" onClick={() => setAdding(true)} disabled={busy}>
+        <button className={ui.secondary} onClick={() => setAdding(true)} disabled={busy}>
           Add another
         </button>
       )}
-      <button className={added.length ? 'primary' : 'secondary'} onClick={finish} disabled={busy}>
+      <button className={added.length ? ui.primary : ui.secondary} onClick={finish} disabled={busy}>
         {added.length ? 'Continue' : 'Skip for now'}
       </button>
       {!added.length && (
-        <p className="hint">
+        <p className={ui.hint}>
           Without a recovery method, losing all your passkeys means losing your account.
         </p>
       )}
@@ -442,7 +450,7 @@ function Recover({ api, busy, error, run, go, onBack }: StepProps & { onBack: ()
     })();
   return (
     <>
-      <p>
+      <p className={ui.text}>
         Enter a verified recovery email or phone. After you confirm the code, you will create a new
         passkey.
       </p>
@@ -453,8 +461,8 @@ function Recover({ api, busy, error, run, go, onBack }: StepProps & { onBack: ()
         onVerify={verify}
         submitLabel="Verify and create passkey"
       />
-      <div className="links">
-        <button className="link" onClick={onBack}>
+      <div className={ui.links}>
+        <button className={ui.link} onClick={onBack}>
           Back to sign in
         </button>
       </div>
@@ -464,7 +472,7 @@ function Recover({ api, busy, error, run, go, onBack }: StepProps & { onBack: ()
 
 function ErrorText({ error }: { error?: string }) {
   return (
-    <p className="error" role="alert" aria-live="assertive">
+    <p className={ui.error} role="alert" aria-live="assertive">
       {error}
     </p>
   );
@@ -480,13 +488,15 @@ function Card({
   children?: ReactNode;
 }) {
   return (
-    <main className="card">
-      <header>
-        <h1>{title}</h1>
-        {subtitle && <p className="subtitle">by {subtitle}</p>}
-      </header>
-      {children}
-      <footer>Secured by AuthaaS · {window.location.host}</footer>
-    </main>
+    <div className={ui.page}>
+      <main className={ui.card}>
+        <header className="mb-2">
+          <h1 className={ui.title}>{title}</h1>
+          {subtitle && <p className={ui.subtitle}>by {subtitle}</p>}
+        </header>
+        {children}
+        <footer className={ui.footer}>Secured by AuthaaS · {window.location.host}</footer>
+      </main>
+    </div>
   );
 }

@@ -3,6 +3,7 @@ import { deleteApplication, rotateSecret, updateApplication } from '@/app/action
 import { ApplicationSettingsForm, ConfirmButton, RotateSecretButton } from '@/components/forms';
 import { api, type Application } from '@/lib/api';
 import { env } from '@/lib/env';
+import { ui } from '@/lib/ui';
 
 export default async function ApplicationPage({
   params,
@@ -14,34 +15,41 @@ export default async function ApplicationPage({
 
   return (
     <>
-      <p className="crumbs">
-        <Link href="/">Organizations</Link> / <Link href={`/orgs/${orgId}`}>Applications</Link> /
+      <p className={ui.crumbs}>
+        <Link className={ui.a} href="/">
+          Organizations
+        </Link>{' '}
+        /{' '}
+        <Link className={ui.a} href={`/orgs/${orgId}`}>
+          Applications
+        </Link>{' '}
+        /
       </p>
-      <h1>{app.name}</h1>
+      <h1 className={ui.h1}>{app.name}</h1>
 
-      <section className="card stack">
-        <h2>Integration</h2>
-        <dl className="kv">
-          <dt>Issuer</dt>
-          <dd>
-            <code>{env.issuer}</code>
+      <section className={ui.cardStack}>
+        <h2 className={ui.h2}>Integration</h2>
+        <dl className={ui.kv}>
+          <dt className={ui.dt}>Issuer</dt>
+          <dd className={ui.dd}>
+            <code className={ui.code}>{env.issuer}</code>
           </dd>
-          <dt>Discovery</dt>
-          <dd>
-            <code>{env.issuer}/.well-known/openid-configuration</code>
+          <dt className={ui.dt}>Discovery</dt>
+          <dd className={ui.dd}>
+            <code className={ui.code}>{env.issuer}/.well-known/openid-configuration</code>
           </dd>
-          <dt>Client ID</dt>
-          <dd>
-            <code>{app.clientId}</code>
+          <dt className={ui.dt}>Client ID</dt>
+          <dd className={ui.dd}>
+            <code className={ui.code}>{app.clientId}</code>
           </dd>
-          <dt>Client type</dt>
-          <dd>
+          <dt className={ui.dt}>Client type</dt>
+          <dd className={ui.dd}>
             {app.type === 'WEB' ? 'Confidential (client_secret_basic)' : 'Public (PKCE, no secret)'}
           </dd>
-          <dt>Environment</dt>
-          <dd>{app.environment.toLowerCase()}</dd>
+          <dt className={ui.dt}>Environment</dt>
+          <dd className={ui.dd}>{app.environment.toLowerCase()}</dd>
         </dl>
-        <pre>{`import { createAuthClient } from '@authaas/sdk-node';
+        <pre className={ui.pre}>{`import { createAuthClient } from '@authaas/sdk-node';
 
 const auth = await createAuthClient({
   issuer: '${env.issuer}',
@@ -61,9 +69,9 @@ const auth = await createAuthClient({
         }}
       />
 
-      <section className="card stack">
-        <h2>Danger zone</h2>
-        <p className="muted">
+      <section className={ui.cardStack}>
+        <h2 className={ui.h2}>Danger zone</h2>
+        <p className={ui.muted}>
           Deleting an application revokes every token and session issued to it.
         </p>
         <div>

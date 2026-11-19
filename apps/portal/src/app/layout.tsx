@@ -3,6 +3,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { sessionStore } from '@/lib/session';
 import './globals.css';
+import { ui } from '@/lib/ui';
 
 export const metadata: Metadata = { title: 'AuthaaS Developer Portal' };
 
@@ -10,22 +11,28 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const session = await sessionStore.get();
   return (
     <html lang="en">
-      <body>
-        <header className="topbar">
-          <Link href="/" className="brand">
+      <body className={ui.body}>
+        <header className={ui.topbar}>
+          <Link href="/" className={ui.brand}>
             AuthaaS
           </Link>
           {session && (
-            <nav>
-              <Link href="/">Organizations</Link>
-              <Link href="/account">Account</Link>
+            <nav className={ui.nav}>
+              <Link className={ui.navLink} href="/">
+                Organizations
+              </Link>
+              <Link className={ui.navLink} href="/account">
+                Account
+              </Link>
               <form action="/auth/logout" method="post">
-                <button className="link">Sign out{session.name ? ` (${session.name})` : ''}</button>
+                <button className={ui.linkButton}>
+                  Sign out{session.name ? ` (${session.name})` : ''}
+                </button>
               </form>
             </nav>
           )}
         </header>
-        <main className="container">{children}</main>
+        <main className={ui.container}>{children}</main>
       </body>
     </html>
   );

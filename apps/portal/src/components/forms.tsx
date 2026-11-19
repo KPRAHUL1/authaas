@@ -2,21 +2,28 @@
 
 import { useActionState, useState, useTransition } from 'react';
 import type { ActionState } from '@/app/actions';
+import { ui } from '@/lib/ui';
 
 type FormAction = (prev: ActionState, formData: FormData) => Promise<ActionState>;
 
 function SecretOnce({ clientId, secret }: { clientId?: string; secret?: string }) {
   if (!clientId && !secret) return null;
   return (
-    <div className="notice" role="status">
+    <div className={ui.notice} role="status">
       {clientId && (
-        <p>
-          Client ID: <code id="new-client-id">{clientId}</code>
+        <p className={ui.p}>
+          Client ID:{' '}
+          <code className={ui.code} id="new-client-id">
+            {clientId}
+          </code>
         </p>
       )}
       {secret && (
-        <p>
-          Client secret: <code id="new-client-secret">{secret}</code>
+        <p className={ui.p}>
+          Client secret:{' '}
+          <code className={ui.code} id="new-client-secret">
+            {secret}
+          </code>
           <br />
           <strong>Copy it now.</strong> It is stored hashed and will not be shown again.
         </p>
@@ -28,51 +35,57 @@ function SecretOnce({ clientId, secret }: { clientId?: string; secret?: string }
 export function CreateApplicationForm({ action }: { action: FormAction }) {
   const [state, formAction, pending] = useActionState(action, {});
   return (
-    <form action={formAction} className="card stack">
-      <h2>Register an application</h2>
-      <label>
+    <form action={formAction} className={ui.cardStack}>
+      <h2 className={ui.h2}>Register an application</h2>
+      <label className={ui.label}>
         Name
-        <input name="name" required minLength={2} maxLength={100} />
+        <input className={ui.input} name="name" required minLength={2} maxLength={100} />
       </label>
-      <div className="row">
-        <label>
+      <div className={ui.row}>
+        <label className={ui.label}>
           Type
-          <select name="type" defaultValue="WEB">
+          <select className={ui.input} name="type" defaultValue="WEB">
             <option value="WEB">Web app (server-side, confidential)</option>
             <option value="SPA">Single-page app (public, PKCE)</option>
             <option value="NATIVE">Native / mobile (public, PKCE)</option>
           </select>
         </label>
-        <label>
+        <label className={ui.label}>
           Environment
-          <select name="environment" defaultValue="DEVELOPMENT">
+          <select className={ui.input} name="environment" defaultValue="DEVELOPMENT">
             <option value="DEVELOPMENT">Development</option>
             <option value="PRODUCTION">Production</option>
           </select>
         </label>
       </div>
-      <label>
-        Redirect URIs <span className="muted">(one per line, exact match)</span>
+      <label className={ui.label}>
+        Redirect URIs <span className={ui.muted}>(one per line, exact match)</span>
         <textarea
+          className={ui.textarea}
           name="redirectUris"
           required
           rows={2}
           placeholder="https://app.example.com/callback"
         />
       </label>
-      <label>
-        Post-logout redirect URIs <span className="muted">(optional)</span>
-        <textarea name="postLogoutRedirectUris" rows={2} />
+      <label className={ui.label}>
+        Post-logout redirect URIs <span className={ui.muted}>(optional)</span>
+        <textarea className={ui.textarea} name="postLogoutRedirectUris" rows={2} />
       </label>
-      <label>
-        Allowed CORS origins <span className="muted">(SPA only, optional)</span>
-        <textarea name="allowedOrigins" rows={1} placeholder="https://app.example.com" />
+      <label className={ui.label}>
+        Allowed CORS origins <span className={ui.muted}>(SPA only, optional)</span>
+        <textarea
+          className={ui.textarea}
+          name="allowedOrigins"
+          rows={1}
+          placeholder="https://app.example.com"
+        />
       </label>
-      <button type="submit" disabled={pending}>
+      <button className={ui.primary} type="submit" disabled={pending}>
         Create application
       </button>
       {state.error && (
-        <p className="error" role="alert">
+        <p className={ui.error} role="alert">
           {state.error}
         </p>
       )}
@@ -95,47 +108,57 @@ export function ApplicationSettingsForm({
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   return (
-    <form action={formAction} className="card stack">
-      <h2>Settings</h2>
-      <label>
+    <form action={formAction} className={ui.cardStack}>
+      <h2 className={ui.h2}>Settings</h2>
+      <label className={ui.label}>
         Name
-        <input name="name" defaultValue={defaults.name} required minLength={2} maxLength={100} />
+        <input
+          className={ui.input}
+          name="name"
+          defaultValue={defaults.name}
+          required
+          minLength={2}
+          maxLength={100}
+        />
       </label>
-      <label>
+      <label className={ui.label}>
         Redirect URIs
         <textarea
+          className={ui.textarea}
           name="redirectUris"
           defaultValue={defaults.redirectUris.join('\n')}
           rows={3}
           required
         />
       </label>
-      <label>
+      <label className={ui.label}>
         Post-logout redirect URIs
         <textarea
+          className={ui.textarea}
           name="postLogoutRedirectUris"
           defaultValue={defaults.postLogoutRedirectUris.join('\n')}
           rows={2}
         />
       </label>
-      <label>
+      <label className={ui.label}>
         Allowed CORS origins
         <textarea
+          className={ui.textarea}
           name="allowedOrigins"
           defaultValue={defaults.allowedOrigins.join('\n')}
           rows={2}
         />
       </label>
-      <button type="submit" disabled={pending}>
+      <button className={ui.primary} type="submit" disabled={pending}>
         Save
       </button>
       {state.error && (
-        <p className="error" role="alert">
+        <p className={ui.error} role="alert">
           {state.error}
         </p>
       )}
       {state.ok && (
-        <p className="success" role="status">
+        <p className={ui.success} role="status">
           Saved.
         </p>
       )}
@@ -147,9 +170,9 @@ export function RotateSecretButton({ action }: { action: () => Promise<ActionSta
   const [state, setState] = useState<ActionState>({});
   const [pending, start] = useTransition();
   return (
-    <div className="stack">
+    <div className={ui.stack}>
       <button
-        className="secondary"
+        className={ui.secondary}
         disabled={pending}
         onClick={() => {
           if (window.confirm('Rotate the secret? The current secret stops working immediately.')) {
@@ -159,7 +182,7 @@ export function RotateSecretButton({ action }: { action: () => Promise<ActionSta
       >
         Rotate client secret
       </button>
-      {state.error && <p className="error">{state.error}</p>}
+      {state.error && <p className={ui.error}>{state.error}</p>}
       <SecretOnce secret={state.secret} />
     </div>
   );
@@ -179,7 +202,7 @@ export function ConfirmButton({
   return (
     <>
       <button
-        className="danger"
+        className={ui.danger}
         disabled={pending}
         onClick={() => {
           if (window.confirm(confirm)) {
@@ -192,7 +215,7 @@ export function ConfirmButton({
       >
         {label}
       </button>
-      {error && <span className="error"> {error}</span>}
+      {error && <span className={ui.error}> {error}</span>}
     </>
   );
 }
@@ -214,7 +237,7 @@ export function AddContactForm({
   if (sent) {
     return (
       <form
-        className="inline-form"
+        className={ui.inlineForm}
         onSubmit={(e) => {
           e.preventDefault();
           run(async () => {
@@ -227,9 +250,10 @@ export function AddContactForm({
           });
         }}
       >
-        <label>
+        <label className={ui.label}>
           Code sent to {value}
           <input
+            className={ui.input}
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
             maxLength={6}
@@ -237,14 +261,16 @@ export function AddContactForm({
             required
           />
         </label>
-        <button disabled={pending || code.length !== 6}>Verify</button>
-        {error && <p className="error">{error}</p>}
+        <button className={ui.primary} disabled={pending || code.length !== 6}>
+          Verify
+        </button>
+        {error && <p className={ui.error}>{error}</p>}
       </form>
     );
   }
   return (
     <form
-      className="inline-form"
+      className={ui.inlineForm}
       onSubmit={(e) => {
         e.preventDefault();
         run(async () => {
@@ -255,24 +281,31 @@ export function AddContactForm({
         });
       }}
     >
-      <label>
+      <label className={ui.label}>
         Type
-        <select value={type} onChange={(e) => setType(e.target.value as 'EMAIL' | 'PHONE')}>
+        <select
+          className={ui.input}
+          value={type}
+          onChange={(e) => setType(e.target.value as 'EMAIL' | 'PHONE')}
+        >
           <option value="EMAIL">Email</option>
           <option value="PHONE">Phone</option>
         </select>
       </label>
-      <label>
+      <label className={ui.label}>
         {type === 'EMAIL' ? 'Email' : 'Phone (E.164)'}
         <input
+          className={ui.input}
           value={value}
           onChange={(e) => setValue(e.target.value)}
           type={type === 'EMAIL' ? 'email' : 'tel'}
           required
         />
       </label>
-      <button disabled={pending}>Send code</button>
-      {error && <p className="error">{error}</p>}
+      <button className={ui.primary} disabled={pending}>
+        Send code
+      </button>
+      {error && <p className={ui.error}>{error}</p>}
     </form>
   );
 }
