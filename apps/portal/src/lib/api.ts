@@ -82,6 +82,14 @@ export interface Contact {
   value: string;
   verifiedAt: string;
 }
+export interface ConnectedApp {
+  clientId: string;
+  application: string;
+  organization: string;
+  scopes: string[];
+  grantedAt: string;
+  updatedAt: string;
+}
 export interface Session {
   id: string;
   signedInAt: string | null;

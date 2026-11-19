@@ -9,7 +9,8 @@ import {
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, interactionApi, type InteractionApi, type InteractionDetails } from './api.js';
 
-type Step = 'loading' | 'home' | 'signup' | 'add-recovery' | 'recover' | 'done' | 'fatal';
+type Step =
+  'loading' | 'home' | 'signup' | 'add-recovery' | 'recover' | 'consent' | 'done' | 'fatal';
 type Redirect = { redirectTo: string };
 
 const uid = window.location.pathname.match(/^\/interaction\/([^/]+)/)?.[1];
@@ -62,8 +63,11 @@ export function App() {
       .then(async (d) => {
         if (!active) return;
         setDetails(d);
-        // Consent is auto-approved until a consent screen ships (see ADR 0003).
-        if (d.prompt === 'consent') return go(await api.post<Redirect>('/consent'));
+        if (d.prompt === 'consent') {
+          // Already approved (or first-party): the server re-checks before granting.
+          if (!d.consent?.required) return go(await api.post<Redirect>('/consent'));
+          return setStep('consent');
+        }
         setStep(d.signedUp ? 'add-recovery' : 'home');
       })
       .catch((err: unknown) => {
@@ -112,6 +116,9 @@ export function App() {
       )}
       {step === 'add-recovery' && <AddRecovery {...props} />}
       {step === 'recover' && <Recover {...props} onBack={() => setStep('home')} />}
+      {step === 'consent' && (
+        <Consent {...props} appName={appName} scopes={details.consent!.scopes} />
+      )}
     </Card>
   );
 }
@@ -121,7 +128,43 @@ const titles: Record<Exclude<Step, 'loading' | 'done' | 'fatal'>, (app: string) 
   signup: () => 'Create your account',
   'add-recovery': () => 'Add a recovery method',
   recover: () => 'Recover your account',
+  consent: (app) => `${app} wants to access your account`,
 };
+
+function Consent({
+  api,
+  busy,
+  error,
+  run,
+  go,
+  appName,
+  scopes,
+}: StepProps & { appName: string; scopes: { scope: string; description: string }[] }) {
+  const allow = run(async () => go(await api.post<Redirect>('/consent', { approve: true })));
+  const deny = run(async () => go(await api.post<Redirect>('/abort')));
+  return (
+    <>
+      <p>
+        <strong>{appName}</strong> will be able to:
+      </p>
+      <ul className="scopes">
+        {scopes.map((s) => (
+          <li key={s.scope}>{s.description}</li>
+        ))}
+      </ul>
+      <button className="primary" onClick={allow} disabled={busy} autoFocus>
+        Allow
+      </button>
+      <button className="secondary" onClick={deny} disabled={busy}>
+        Deny
+      </button>
+      <ErrorText error={error} />
+      <p className="hint">
+        Only allow apps you trust. You can remove access at any time from your AuthaaS account.
+      </p>
+    </>
+  );
+}
 
 interface StepProps {
   api: InteractionApi;

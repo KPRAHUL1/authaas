@@ -27,6 +27,7 @@ import { parse } from '../../common/validation.js';
 import { PrismaService } from '../../infra/prisma.service.js';
 import { RateLimiter } from '../../infra/rate-limiter.js';
 import { AuditService } from '../audit/index.js';
+import { ConsentService } from '../consent/index.js';
 import { OtpService, UserService } from '../identity/index.js';
 import { ApplicationService, toApplicationView } from './application.service.js';
 import { AccessTokenGuard, OrgMemberGuard } from './guards.js';
@@ -61,6 +62,7 @@ export class MeController {
     private readonly otp: OtpService,
     private readonly limiter: RateLimiter,
     private readonly audit: AuditService,
+    private readonly consents: ConsentService,
   ) {}
 
   @Get()
@@ -165,6 +167,27 @@ export class MeController {
   }
 
   /** Sign-in sessions at the auth domain, with the applications each one is signed in to. */
+  /** Applications the user has allowed to access their account. */
+  @Get('consents')
+  consentList(@Req() req: Request) {
+    return this.consents.list(userId(req));
+  }
+
+  /** Withdraws access: deletes the consent and every grant and token issued to that app. */
+  @Delete('consents/:clientId')
+  @HttpCode(204)
+  async revokeConsent(@Req() req: Request, @Param('clientId') clientId: string) {
+    if (!(await this.consents.revoke(userId(req), clientId))) throw AppError.notFound('Consent');
+    await this.audit.record({
+      action: 'consent.revoked',
+      outcome: 'SUCCESS',
+      actorUserId: userId(req),
+      targetType: 'application',
+      targetId: clientId,
+      meta: requestMeta(req),
+    });
+  }
+
   @Get('sessions')
   async sessions(@Req() req: Request) {
     const rows = await this.prisma.oidcPayload.findMany({

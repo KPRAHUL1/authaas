@@ -46,7 +46,8 @@ export async function createTestApp() {
     /** Truncates every table (TRUNCATE bypasses the append-only audit trigger by design). */
     async reset() {
       await prisma.$executeRawUnsafe(`TRUNCATE TABLE users, organizations, applications, oidc_payloads,
-        audit_events, memberships, organization_users, passkey_credentials, verified_contacts CASCADE`);
+        audit_events, memberships, organization_users, passkey_credentials, verified_contacts,
+        user_consents CASCADE`);
       await redis.flushdb();
       sent.length = 0;
     },

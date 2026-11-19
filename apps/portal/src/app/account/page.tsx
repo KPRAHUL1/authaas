@@ -1,20 +1,22 @@
 import {
   removeContact,
+  revokeConsent,
   revokePasskey,
   revokeSession,
   startContact,
   verifyContact,
 } from '@/app/actions';
 import { AddContactForm, ConfirmButton } from '@/components/forms';
-import { api, type Contact, type Passkey, type Session } from '@/lib/api';
+import { api, type ConnectedApp, type Contact, type Passkey, type Session } from '@/lib/api';
 
 const when = (d: string | null) => (d ? new Date(d).toLocaleString() : '—');
 
 export default async function AccountPage() {
-  const [passkeys, contacts, sessions] = await Promise.all([
+  const [passkeys, contacts, sessions, connected] = await Promise.all([
     api<Passkey[]>('/v1/me/passkeys'),
     api<Contact[]>('/v1/me/contacts'),
     api<Session[]>('/v1/me/sessions'),
+    api<ConnectedApp[]>('/v1/me/consents'),
   ]);
 
   return (
@@ -80,6 +82,44 @@ export default async function AccountPage() {
           </ul>
         )}
         <AddContactForm start={startContact} verify={verifyContact} />
+      </section>
+
+      <section className="card stack">
+        <h2>Connected apps</h2>
+        {connected.length === 0 ? (
+          <p className="muted">You have not allowed any app to access your account.</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>App</th>
+                <th>Can access</th>
+                <th>Allowed</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {connected.map((c) => (
+                <tr key={c.clientId}>
+                  <td>
+                    {c.application}
+                    <br />
+                    <span className="muted">by {c.organization}</span>
+                  </td>
+                  <td>{c.scopes.filter((s) => s !== 'openid').join(', ') || 'identity only'}</td>
+                  <td>{when(c.updatedAt)}</td>
+                  <td>
+                    <ConfirmButton
+                      action={revokeConsent.bind(null, c.clientId)}
+                      label="Remove access"
+                      confirm={`Remove ${c.application}'s access? It will be signed out and must ask again.`}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </section>
 
       <section className="card stack">

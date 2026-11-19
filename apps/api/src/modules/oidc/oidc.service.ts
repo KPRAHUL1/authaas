@@ -68,16 +68,27 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
       },
       interactions: { url: (_ctx, interaction) => `/interaction/${interaction.uid}` },
       findAccount: async (_ctx, sub) => {
-        const user = await this.prisma.user.findUnique({ where: { id: sub } });
+        const user = await this.prisma.user.findUnique({
+          where: { id: sub },
+          include: {
+            contacts: { where: { type: 'EMAIL' }, orderBy: { createdAt: 'asc' }, take: 1 },
+          },
+        });
         if (!user || user.status !== 'ACTIVE') return undefined;
+        const email = user.contacts[0]?.value;
+        // The provider releases each claim only for scopes the user consented to.
         return {
           accountId: sub,
-          claims: async () => ({ sub, ...(user.displayName ? { name: user.displayName } : {}) }),
+          claims: async () => ({
+            sub,
+            ...(user.displayName ? { name: user.displayName } : {}),
+            ...(email ? { email, email_verified: true } : {}),
+          }),
         };
       },
-      // Contact details are recovery-only until a consent screen exists.
-      claims: { openid: ['sub'], profile: ['name'] },
-      scopes: ['openid', 'offline_access', 'profile'],
+      // Phone numbers stay recovery-only.
+      claims: { openid: ['sub'], profile: ['name'], email: ['email', 'email_verified'] },
+      scopes: ['openid', 'offline_access', 'profile', 'email'],
       subjectTypes: ['public', 'pairwise'],
       pairwiseIdentifier: async (_ctx, accountId, client) =>
         this.subjectFor(

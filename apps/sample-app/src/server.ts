@@ -28,7 +28,7 @@ const auth = () =>
     clientId: env('SAMPLE_APP_CLIENT_ID'),
     clientSecret: env('SAMPLE_APP_CLIENT_SECRET'),
     redirectUri: `${origin}/callback`,
-    scope: 'openid profile offline_access',
+    scope: 'openid profile email offline_access',
   }).catch((err: unknown) => {
     client = undefined;
     throw err;
@@ -38,6 +38,7 @@ interface AppSession {
   pending?: LoginTransaction;
   user?: AuthSession;
   name?: string;
+  email?: string;
   refreshedAt?: Date;
 }
 const sessions = new Map<string, AppSession>();
@@ -80,6 +81,7 @@ app.get('/', (req, res) => {
   }
   res.send(
     page(`<p id="welcome">Signed in${s.name ? ` as <strong>${esc(s.name)}</strong>` : ''}.</p>
+<p>Email shared with this app: <span id="email">${s.email ? esc(s.email) : 'none'}</span></p>
 <p>Your user id in this app (pairwise <code>sub</code>):</p><pre id="sub">${esc(s.user.sub)}</pre>
 <p>ID token claims:</p><pre>${esc(JSON.stringify(s.user.claims, null, 2))}</pre>
 ${s.refreshedAt ? `<p id="refreshed">Tokens refreshed at ${esc(s.refreshedAt.toISOString())}</p>` : ''}
@@ -102,12 +104,19 @@ app.get('/callback', async (req, res) => {
   try {
     const client = await auth();
     s.user = await client.finishLogin(new URL(req.originalUrl, origin), pending);
-    s.name = (await client.fetchUserInfo(s.user)).name;
+    const profile = await client.fetchUserInfo(s.user);
+    s.name = profile.name;
+    s.email = profile.email;
     res.redirect('/');
   } catch (err) {
     res
       .status(400)
-      .send(page(`<p>Sign-in failed: ${esc((err as Error).message)}</p><a href="/">Back</a>`));
+      // OAuth errors (e.g. access_denied when the user clicks Deny) carry a standard code.
+      .send(
+        page(
+          `<p>Sign-in failed: ${esc((err as { error?: string }).error ?? (err as Error).message)}</p><a href="/">Back</a>`,
+        ),
+      );
   }
 });
 

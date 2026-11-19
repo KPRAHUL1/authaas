@@ -16,6 +16,7 @@ export const ErrorCodes = {
   OTP_INVALID: 'otp_invalid',
   ACCOUNT_DISABLED: 'account_disabled',
   LAST_PASSKEY: 'last_passkey',
+  CONSENT_REQUIRED: 'consent_required',
   INTERNAL: 'internal_error',
 } as const;
 

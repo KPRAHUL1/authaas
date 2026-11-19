@@ -15,6 +15,7 @@ import { PrismaService } from '../../infra/prisma.service.js';
 import { RateLimiter } from '../../infra/rate-limiter.js';
 import { RedisService } from '../../infra/redis.service.js';
 import { AuditService } from '../audit/index.js';
+import { ConsentService, SCOPE_DESCRIPTIONS, type ConsentPrompt } from '../consent/index.js';
 import { OtpService, PasskeyService, UserService } from '../identity/index.js';
 import { OidcService } from '../oidc/index.js';
 
@@ -61,6 +62,7 @@ export class InteractionController {
     private readonly redis: RedisService,
     private readonly limiter: RateLimiter,
     private readonly audit: AuditService,
+    private readonly consents: ConsentService,
   ) {}
 
   @Get()
@@ -70,14 +72,28 @@ export class InteractionController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const details = await this.interaction(uid, req, res);
+    const clientId = String(details.params.client_id);
     const app = await this.prisma.application.findUnique({
-      where: { clientId: String(details.params.client_id) },
+      where: { clientId },
       select: { name: true, organization: { select: { name: true } } },
     });
+    const prompt = details.prompt as ConsentPrompt & { name: string };
+    const accountId = details.session?.accountId;
+    const consent =
+      prompt.name === 'consent' && accountId
+        ? {
+            required: !(await this.consents.canSkipScreen(accountId, clientId, prompt)),
+            scopes: this.consents
+              .requestedScopes(prompt)
+              .filter((s) => s in SCOPE_DESCRIPTIONS)
+              .map((scope) => ({ scope, description: SCOPE_DESCRIPTIONS[scope] })),
+          }
+        : undefined;
     return {
-      prompt: details.prompt.name,
+      prompt: prompt.name,
       client: { name: app?.name ?? 'Application', organization: app?.organization.name },
       signedUp: Boolean(await this.redis.exists(`ix:user:${uid}`)),
+      consent,
     };
   }
 
@@ -364,16 +380,28 @@ export class InteractionController {
 
   // ─── Consent and abort ────────────────────────────────────────────────────
 
-  /** Grants what the client requested. A consent screen replaces this auto-approval later. */
+  /**
+   * Grants what the client requested. Requires `{ approve: true }` from the consent screen,
+   * unless the server decides the screen may be skipped (first-party app, or remembered
+   * consent that covers every requested scope).
+   */
   @Post('consent')
   @HttpCode(200)
   async consent(
     @Param('uid') uid: string,
+    @Body() body: unknown,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
     const details = await this.interaction(uid, req, res);
     if (details.prompt.name !== 'consent' || !details.session?.accountId) throw expired();
+    const accountId = details.session.accountId;
+    const clientId = String(details.params.client_id);
+    const prompt = details.prompt as unknown as ConsentPrompt;
+    const { approve } = parse(z.object({ approve: z.boolean().optional() }), body ?? {});
+    if (!approve && !(await this.consents.canSkipScreen(accountId, clientId, prompt))) {
+      throw new AppError(ErrorCodes.CONSENT_REQUIRED, 'Please review and approve access first.');
+    }
     const { Grant } = this.oidc.provider;
     const grant = details.grantId
       ? await Grant.find(details.grantId)
@@ -394,6 +422,19 @@ export class InteractionController {
       grant.addResourceScope(indicator, scopes.join(' '));
     }
     const grantId = await grant.save();
+    const scopes = this.consents.requestedScopes(prompt);
+    await this.consents.record(accountId, clientId, scopes);
+    if (approve) {
+      await this.audit.record({
+        action: 'consent.granted',
+        outcome: 'SUCCESS',
+        actorUserId: accountId,
+        targetType: 'application',
+        targetId: clientId,
+        metadata: { scopes },
+        meta: requestMeta(req),
+      });
+    }
     const redirectTo = await this.interactionResult(
       req,
       res,
@@ -412,7 +453,17 @@ export class InteractionController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    await this.interaction(uid, req, res);
+    const details = await this.interaction(uid, req, res);
+    if (details.prompt.name === 'consent' && details.session?.accountId) {
+      await this.audit.record({
+        action: 'consent.denied',
+        outcome: 'DENIED',
+        actorUserId: details.session.accountId,
+        targetType: 'application',
+        targetId: String(details.params.client_id),
+        meta: requestMeta(req),
+      });
+    }
     const redirectTo = await this.interactionResult(
       req,
       res,

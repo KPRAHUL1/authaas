@@ -13,6 +13,8 @@ export interface InteractionDetails {
   prompt: string;
   client: { name: string; organization?: string };
   signedUp: boolean;
+  /** Present when the prompt is consent. `required: false` means the server may skip the screen. */
+  consent?: { required: boolean; scopes: { scope: string; description: string }[] };
 }
 
 /** Client for the interaction API. Same origin, so the interaction cookie travels automatically. */

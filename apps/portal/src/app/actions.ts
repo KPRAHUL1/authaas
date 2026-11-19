@@ -147,6 +147,11 @@ export async function removeContact(id: string) {
   revalidatePath('/account');
 }
 
+export async function revokeConsent(clientId: string) {
+  await api(`/v1/me/consents/${encodeURIComponent(clientId)}`, { method: 'DELETE' });
+  revalidatePath('/account');
+}
+
 export async function revokeSession(id: string) {
   await api(`/v1/me/sessions/${id}`, { method: 'DELETE' });
   revalidatePath('/account');

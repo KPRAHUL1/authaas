@@ -35,6 +35,7 @@ model User {
   contacts      VerifiedContact[]
   memberships   Membership[]
   organizations OrganizationUser[]
+  consents      UserConsent[]
 
   @@map("users")
 }
@@ -186,10 +187,27 @@ model Application {
   createdAt              DateTime          @default(now())
   updatedAt              DateTime          @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  consents     UserConsent[]
 
   @@index([organizationId])
   @@map("applications")
+}
+
+/// What a user allowed an application to access. Survives sign-out, unlike provider grants;
+/// the consent screen is shown again only for new scopes or an explicit prompt=consent.
+model UserConsent {
+  userId    String   @db.Uuid
+  clientId  String
+  scopes    String[]
+  grantedAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  application Application @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+
+  @@id([userId, clientId])
+  @@map("user_consents")
 }
 
 // ─── OIDC provider storage ───────────────────────────────────────────────────

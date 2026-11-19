@@ -43,6 +43,15 @@ async function codeSentBy(to: string, send: () => Promise<void>): Promise<string
   throw new Error(`No code delivered to ${to}`);
 }
 
+/** The sample app asks for offline access (prompt=consent), so every sign-in shows the screen. */
+async function allowAccess(page: Page) {
+  await expect(
+    page.getByRole('heading', { name: 'Sample App wants to access your account' }),
+  ).toBeVisible();
+  await expect(page.getByText('See your verified email address')).toBeVisible();
+  await page.getByRole('button', { name: 'Allow' }).click();
+}
+
 test.describe.serial('passkey lifecycle through the sample app', () => {
   const email = `ada.${Date.now()}@example.com`;
   let context: BrowserContext;
@@ -74,8 +83,10 @@ test.describe.serial('passkey lifecycle through the sample app', () => {
     await page.getByRole('button', { name: 'Verify' }).click();
     await expect(page.getByText(`✓ ${email}`)).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
+    await allowAccess(page);
 
     await expect(page.locator('#welcome')).toContainText('Ada Lovelace');
+    await expect(page.locator('#email')).toHaveText(email);
     sub = (await page.locator('#sub').textContent())!.trim();
     // Pairwise subject (HMAC, base64url), never the internal user UUID.
     expect(sub).toMatch(/^[\w-]{43}$/);
@@ -94,8 +105,35 @@ test.describe.serial('passkey lifecycle through the sample app', () => {
 
     await page.click('#login');
     await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
+    await allowAccess(page);
     await expect(page.locator('#welcome')).toBeVisible();
     await expect(page.locator('#sub')).toHaveText(sub);
+  });
+
+  test('denying access returns the user to the app without signing in', async () => {
+    await page.click('#logout');
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.click('#login');
+    await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
+    await expect(page.getByRole('button', { name: 'Deny' })).toBeVisible();
+    await page.getByRole('button', { name: 'Deny' }).click();
+    await expect(page.getByText(/Sign-in failed: .*access_denied/)).toBeVisible();
+    await page.goto('/');
+    await expect(page.locator('#login')).toBeVisible();
+  });
+
+  test('the portal lists the connected app and can remove its access', async () => {
+    // Same browser: the auth-domain session gives single sign-on into the portal.
+    await page.goto(process.env.PORTAL_ORIGIN ?? 'http://localhost:3000');
+    await page.click('#portal-login');
+    await page.getByRole('link', { name: 'Account' }).click();
+    const row = page.getByRole('row', { name: /Sample App/ });
+    await expect(row).toContainText('email');
+    page.once('dialog', (d) => void d.accept());
+    await row.getByRole('button', { name: 'Remove access' }).click();
+    await expect(
+      page.getByText('You have not allowed any app to access your account.'),
+    ).toBeVisible();
   });
 
   test('recover the account on a new device via email code', async ({ browser }) => {
@@ -110,6 +148,7 @@ test.describe.serial('passkey lifecycle through the sample app', () => {
     );
     await fresh.getByLabel('Code').fill(code);
     await fresh.getByRole('button', { name: 'Verify and create passkey' }).click();
+    await allowAccess(fresh);
 
     await expect(fresh.locator('#welcome')).toContainText('Ada Lovelace');
     await expect(fresh.locator('#sub')).toHaveText(sub);
