@@ -1,0 +1,30 @@
+{
+  "name": "@authaas/sdk-node",
+  "version": "0.1.0",
+  "description": "AuthaaS server-side SDK: hosted login with OIDC Authorization Code + PKCE.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "openid-client": "^6.9.0"
+  },
+  "devDependencies": {
+    "@authaas/config": "workspace:*",
+    "eslint": "^9.39.5",
+    "typescript": "^5.9.3"
+  }
+}

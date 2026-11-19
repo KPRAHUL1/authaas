@@ -1,0 +1,125 @@
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+
+const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025';
+
+/** A platform authenticator with user verification, simulated by Chrome. */
+async function withPasskeyDevice(context: BrowserContext): Promise<Page> {
+  const page = await context.newPage();
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+  return page;
+}
+
+async function messageIds(to: string): Promise<string[]> {
+  const res = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`);
+  return ((await res.json()) as { messages: { ID: string }[] }).messages.map((m) => m.ID);
+}
+
+/** Clicks `send`, then returns the code from the first email to `to` that arrived afterwards. */
+async function codeSentBy(to: string, send: () => Promise<void>): Promise<string> {
+  const before = new Set(await messageIds(to));
+  await send();
+  for (let i = 0; i < 40; i++) {
+    const id = (await messageIds(to)).find((m) => !before.has(m));
+    if (id) {
+      const msg = (await (await fetch(`${MAILPIT}/api/v1/message/${id}`)).json()) as { Text: string };
+      const code = msg.Text.match(/\b(\d{6})\b/)?.[1];
+      if (code) return code;
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error(`No code delivered to ${to}`);
+}
+
+test.describe.serial('passkey lifecycle through the sample app', () => {
+  const email = `ada.${Date.now()}@example.com`;
+  let context: BrowserContext;
+  let page: Page;
+  let sub: string;
+
+  test.beforeAll(async ({ browser }) => {
+    context = await browser.newContext();
+    page = await withPasskeyDevice(context);
+  });
+  test.afterAll(() => context.close());
+
+  test('sign up with a passkey and add a recovery email', async () => {
+    await page.goto('/');
+    await page.click('#login');
+    await expect(page.getByRole('heading', { name: 'Sign in to Sample App' })).toBeVisible();
+    await expect(page.getByText('by Demo Company')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Create an account' }).click();
+    await page.getByLabel('Name').fill('Ada Lovelace');
+    await page.getByRole('button', { name: 'Create a passkey' }).click();
+
+    await expect(page.getByRole('heading', { name: 'Add a recovery method' })).toBeVisible();
+    await page.getByLabel('Email address').fill(email);
+    const code = await codeSentBy(email, () => page.getByRole('button', { name: 'Send code' }).click());
+    await page.getByLabel('Code').fill(code);
+    await page.getByRole('button', { name: 'Verify' }).click();
+    await expect(page.getByText(`✓ ${email}`)).toBeVisible();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    await expect(page.locator('#welcome')).toContainText('Ada Lovelace');
+    sub = (await page.locator('#sub').textContent())!.trim();
+    // Pairwise subject (HMAC, base64url), never the internal user UUID.
+    expect(sub).toMatch(/^[\w-]{43}$/);
+  });
+
+  test('refresh tokens rotate', async () => {
+    await page.click('#refresh');
+    await expect(page.locator('#refreshed')).toBeVisible();
+    await expect(page.locator('#sub')).toHaveText(sub);
+  });
+
+  test('sign out, then sign back in with the same passkey', async () => {
+    await page.click('#logout');
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page.locator('#login')).toBeVisible();
+
+    await page.click('#login');
+    await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
+    await expect(page.locator('#welcome')).toBeVisible();
+    await expect(page.locator('#sub')).toHaveText(sub);
+  });
+
+  test('recover the account on a new device via email code', async ({ browser }) => {
+    const newDevice = await browser.newContext();
+    const fresh = await withPasskeyDevice(newDevice);
+    await fresh.goto('/');
+    await fresh.click('#login');
+    await fresh.getByRole('button', { name: 'Lost your passkey?' }).click();
+    await fresh.getByLabel('Email address').fill(email);
+    const code = await codeSentBy(email, () => fresh.getByRole('button', { name: 'Send code' }).click());
+    await fresh.getByLabel('Code').fill(code);
+    await fresh.getByRole('button', { name: 'Verify and create passkey' }).click();
+
+    await expect(fresh.locator('#welcome')).toContainText('Ada Lovelace');
+    await expect(fresh.locator('#sub')).toHaveText(sub);
+    await newDevice.close();
+  });
+
+  test('an unknown recovery address reveals nothing', async ({ browser }) => {
+    const other = await browser.newContext();
+    const p = await withPasskeyDevice(other);
+    await p.goto('/');
+    await p.click('#login');
+    await p.getByRole('button', { name: 'Lost your passkey?' }).click();
+    await p.getByLabel('Email address').fill(`nobody.${Date.now()}@example.com`);
+    await p.getByRole('button', { name: 'Send code' }).click();
+    // Same response as for a registered address.
+    await expect(p.getByText('we sent it a 6-digit code')).toBeVisible();
+    await other.close();
+  });
+});

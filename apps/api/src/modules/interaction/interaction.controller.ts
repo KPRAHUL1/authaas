@@ -312,7 +312,7 @@ export class InteractionController {
       grant.addResourceScope(indicator, scopes.join(' '));
     }
     const grantId = await grant.save();
-    const redirectTo = await this.oidc.provider.interactionResult(req, res, { consent: { grantId } }, {
+    const redirectTo = await this.interactionResult(req, res, { consent: { grantId } }, {
       mergeWithLastSubmission: true,
     });
     return { redirectTo };
@@ -322,7 +322,7 @@ export class InteractionController {
   @HttpCode(200)
   async abort(@Param('uid') uid: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     await this.interaction(uid, req, res);
-    const redirectTo = await this.oidc.provider.interactionResult(
+    const redirectTo = await this.interactionResult(
       req,
       res,
       { error: 'access_denied', error_description: 'End-user aborted interaction' },
@@ -337,6 +337,13 @@ export class InteractionController {
     const details = await this.oidc.provider.interactionDetails(req, res).catch(() => null);
     if (!details || details.uid !== uid) throw expired();
     return details;
+  }
+
+  /** Completes the interaction; a concurrently consumed interaction is "expired", not a 500. */
+  private interactionResult(...args: Parameters<OidcService['provider']['interactionResult']>) {
+    return this.oidc.provider.interactionResult(...args).catch(() => {
+      throw expired();
+    });
   }
 
   private async interactionUser(uid: string): Promise<InteractionUser> {
@@ -357,7 +364,7 @@ export class InteractionController {
     if (app && !app.firstParty) {
       await this.users.linkOrganization(app.organizationId, userId, this.oidc.subjectFor(app.organizationId, userId));
     }
-    const redirectTo = await this.oidc.provider.interactionResult(
+    const redirectTo = await this.interactionResult(
       req,
       res,
       { login: { accountId: userId } },
