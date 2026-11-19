@@ -21,22 +21,15 @@ export const metadata: Metadata = {
 };
 
 function LogoMark() {
+  // Animated brand mark (CSS animation lives inside the SVG).
   return (
-    <span className="relative flex h-8 w-8 items-center justify-center rounded-[10px] bg-ink transition-transform duration-500 group-hover:rotate-[-8deg]">
-      <svg
-        viewBox="0 0 24 24"
-        className="h-[18px] w-[18px]"
-        fill="none"
-        stroke="white"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        aria-hidden
-      >
-        <circle cx="12" cy="10" r="3.2" />
-        <path d="M12 13.2V19M9.5 16.5h5" />
-      </svg>
-      <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-amber" />
-    </span>
+    <img
+      src="/brand/shield-animated.svg"
+      alt=""
+      width={36}
+      height={36}
+      className="h-9 w-9 transition duration-500 group-hover:-translate-y-0.5 group-hover:scale-110"
+    />
   );
 }
 

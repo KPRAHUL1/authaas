@@ -499,22 +499,14 @@ function Card({
         className="absolute top-1/2 left-1/2 h-[34rem] w-[34rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(closest-side,rgb(31_75_255/0.12),transparent)]"
       />
       <main className={ui.card}>
-        <div
-          className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-ink"
-          aria-hidden
-        >
-          <svg
-            viewBox="0 0 24 24"
-            className="h-5 w-5"
-            fill="none"
-            stroke="white"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-          >
-            <circle cx="12" cy="10" r="3.2" />
-            <path d="M12 13.2V19M9.5 16.5h5" />
-          </svg>
-        </div>
+        {/* Animated brand mark (CSS animation lives inside the SVG). */}
+        <img
+          src="/brand/shield-animated.svg"
+          alt=""
+          width={56}
+          height={56}
+          className="mb-2 -ml-1 h-14 w-14"
+        />
         {/* Re-keyed per step so each step slides in. */}
         <div key={title} className="animate-step flex flex-col gap-3">
           <header className="mb-2">

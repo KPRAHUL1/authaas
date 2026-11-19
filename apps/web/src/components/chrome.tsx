@@ -11,20 +11,15 @@ export function Logo() {
       href="/"
       className="group flex items-center gap-2.5 font-display text-[19px] font-semibold tracking-tight text-ink"
     >
-      <span className="relative flex h-8 w-8 items-center justify-center rounded-[10px] bg-ink transition-transform duration-500 group-hover:rotate-[-8deg]">
-        <svg
-          viewBox="0 0 24 24"
-          className="h-[18px] w-[18px]"
-          fill="none"
-          stroke="white"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-        >
-          <circle cx="12" cy="10" r="3.2" />
-          <path d="M12 13.2V19M9.5 16.5h5" />
-        </svg>
-        <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-amber" />
-      </span>
+      {/* Animated brand mark (CSS animation lives inside the SVG). */}
+
+      <img
+        src="/brand/shield-animated.svg"
+        alt=""
+        width={38}
+        height={38}
+        className="h-9.5 w-9.5 transition duration-500 group-hover:-translate-y-0.5 group-hover:scale-110 group-hover:drop-shadow-[0_6px_14px_rgb(47_91_255/0.45)]"
+      />
       {site.name}
     </Link>
   );
@@ -166,7 +161,7 @@ export function Footer() {
       {/* Oversized wordmark */}
       <p
         aria-hidden
-        className="pointer-events-none mx-auto -mb-[0.22em] max-w-6xl px-5 font-display text-[clamp(4rem,17vw,15rem)] leading-none font-bold tracking-tighter text-ink/[0.04] select-none"
+        className="pointer-events-none mx-auto mb-[-0.22em] max-w-6xl px-5 font-display text-[clamp(4rem,17vw,15rem)] leading-none font-bold tracking-tighter text-ink/4 select-none"
       >
         {site.name}
       </p>

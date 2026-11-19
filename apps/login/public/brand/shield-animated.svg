@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="AuthaaS">
+  <!-- Brand mark (vector rebuild of "Authora Shield_ Passwordless Security.png").
+       Animated with CSS inside the SVG, so it also animates when used as <img>.
+       Source of truth: apps/web/assets/brand/. Copies live in each app's public/brand/. -->
+  <style>
+    .glow { animation: breathe 3.2s ease-in-out infinite; transform-origin: 60px 62px; }
+    .float { animation: float 6s ease-in-out infinite; }
+    .comet { stroke-dasharray: 16 220; stroke-dashoffset: 16; animation: orbit 2.8s cubic-bezier(.45,0,.55,1) infinite; }
+    .check { stroke-dasharray: 60; stroke-dashoffset: 60; animation: draw 0.9s 0.35s cubic-bezier(.22,1,.36,1) forwards; }
+    .sheen { animation: sheen 4.2s 1.2s ease-in-out infinite; }
+    @keyframes breathe { 0%, 100% { opacity: .55; transform: scale(.94); } 50% { opacity: .95; transform: scale(1.05); } }
+    @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.5px); } }
+    @keyframes orbit { 0% { stroke-dashoffset: 16; } 70%, 100% { stroke-dashoffset: -190; } }
+    @keyframes draw { to { stroke-dashoffset: 0; } }
+    @keyframes sheen { 0% { transform: translateX(-90px); } 45%, 100% { transform: translateX(110px); } }
+    @media (prefers-reduced-motion: reduce) {
+      .glow, .float, .comet, .sheen { animation: none; }
+      .comet { opacity: 0; }
+      .check { animation: none; stroke-dashoffset: 0; }
+    }
+  </style>
+  <defs>
+    <linearGradient id="body" x1="0.2" y1="0" x2="0.75" y2="1">
+      <stop offset="0" stop-color="#2f7bff"/>
+      <stop offset="0.55" stop-color="#2346ff"/>
+      <stop offset="1" stop-color="#7a2cf0"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#1f6bff"/>
+      <stop offset="0.5" stop-color="#3d8bff"/>
+      <stop offset="1" stop-color="#1f4bff"/>
+    </linearGradient>
+    <linearGradient id="sheenGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#fff" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter>
+    <clipPath id="shieldClip"><path d="M60 12 98 25v30c0 26-16 43-38 53C38 98 22 81 22 55V25Z"/></clipPath>
+  </defs>
+
+  <!-- Halo -->
+  <path class="glow" d="M60 12 98 25v30c0 26-16 43-38 53C38 98 22 81 22 55V25Z" fill="url(#body)" filter="url(#blur)"/>
+
+  <g class="float">
+    <g transform="rotate(-18 60 66)">
+      <!-- Orbit, back half (behind the shield) -->
+      <path d="M6 66a54 15 0 0 1 108 0" fill="none" stroke="url(#ring)" stroke-width="4.5" stroke-linecap="round" opacity="0.85"/>
+    </g>
+
+    <!-- Shield -->
+    <path d="M60 12 98 25v30c0 26-16 43-38 53C38 98 22 81 22 55V25Z" fill="url(#body)"/>
+    <path d="M60 19.5 91 30v25c0 21.5-13 36-31 44.5C42 91 29 76.5 29 55V30Z" fill="none" stroke="#fff" stroke-opacity="0.18" stroke-width="1.6"/>
+
+    <!-- Fingerprint ridges -->
+    <g fill="none" stroke="#0a1450" stroke-opacity="0.3" stroke-width="1.9" stroke-linecap="round">
+      <path d="M40 41a24 24 0 0 1 40 0"/>
+      <path d="M36 52a26 26 0 0 1 48 0"/>
+      <path d="M38 64a22 22 0 0 1 44-2v3"/>
+      <path d="M41 76c-1.6-4-2.4-8.4-2.4-13a21.4 21.4 0 0 1 42.8 0c0 5.8-.8 10.6-2.4 15"/>
+      <path d="M46 84c-2-4.8-3.2-10.4-3.2-17.6a17.2 17.2 0 0 1 34.4 0c0 4.6-.5 8.8-1.5 12.4"/>
+      <path d="M51 90c-2-5-3-11-3-18a12 12 0 0 1 24 0c0 3.6-.3 6.8-.9 9.8"/>
+      <path d="M60 66c0 9-1.6 16.6-4.4 23"/>
+      <path d="M66 74c-.4 6-1.6 11.4-3.6 16.2"/>
+    </g>
+
+    <!-- Light sweep across the shield -->
+    <g clip-path="url(#shieldClip)">
+      <rect class="sheen" x="0" y="0" width="34" height="120" fill="url(#sheenGrad)" transform="skewX(-18)"/>
+    </g>
+
+    <!-- Check (drawn in on load) -->
+    <path class="check" d="M47.5 65 56 73.5 73 56" fill="none" stroke="#08103a" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <g transform="rotate(-18 60 66)">
+      <!-- Orbit, front half (in front of the shield) -->
+      <path d="M6 66a54 15 0 0 0 108 0" fill="none" stroke="url(#ring)" stroke-width="4.5" stroke-linecap="round"/>
+      <!-- Comet travelling around the orbit -->
+      <path class="comet" d="M6 66a54 15 0 0 0 108 0" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.95"/>
+    </g>
+  </g>
+</svg>

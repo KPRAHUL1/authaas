@@ -1,3 +1,4 @@
+import { BrandShield } from '@/components/brand-shield';
 import { FlowDiagram } from '@/components/flow-diagram';
 import { Reveal, Stagger, StaggerItem, WordReveal } from '@/components/motion';
 import { PasskeyDemo } from '@/components/passkey-demo';
@@ -63,7 +64,7 @@ export default function Home() {
       <div className="grain relative overflow-hidden">
         <div className="bg-grid absolute inset-0" aria-hidden />
         <div
-          className="absolute top-[-14rem] left-1/2 h-[40rem] w-[60rem] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgb(31_75_255/0.12),transparent)]"
+          className="absolute -top-56 left-1/2 h-160 w-240 -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgb(31_75_255/0.12),transparent)]"
           aria-hidden
         />
         <div className="relative mx-auto grid max-w-6xl items-center gap-16 px-5 pt-20 pb-24 lg:grid-cols-[1.15fr_1fr] lg:pt-28">
@@ -116,7 +117,7 @@ export default function Home() {
       </div>
 
       {/* ─── Standards marquee ────────────────────────────────────────────── */}
-      <div className="relative overflow-hidden border-y border-line bg-white py-5 [mask-image:linear-gradient(90deg,transparent,black_12%,black_88%,transparent)]">
+      <div className="relative overflow-hidden border-y border-line bg-white py-5 mask-[linear-gradient(90deg,transparent,black_12%,black_88%,transparent)]">
         <div className="animate-marquee flex w-max gap-12 whitespace-nowrap">
           {[...STANDARDS, ...STANDARDS].map((s, i) => (
             <span
@@ -244,6 +245,7 @@ export default function Home() {
         <Section className="relative">
           <div className="grid gap-12 lg:grid-cols-[1fr_1.3fr]">
             <Reveal>
+              <BrandShield size={96} className="mb-6" />
               <p className="font-mono text-[12px] tracking-[0.18em] text-amber uppercase">
                 Security
               </p>
@@ -287,10 +289,13 @@ export default function Home() {
       {/* ─── CTA ──────────────────────────────────────────────────────────── */}
       <Section>
         <Reveal>
-          <div className="relative overflow-hidden rounded-[2rem] border border-line bg-[radial-gradient(90%_140%_at_50%_0%,#eef2ff,white_60%)] px-8 py-20 text-center">
+          <div className="relative overflow-hidden rounded-4xl border border-line bg-[radial-gradient(90%_140%_at_50%_0%,#eef2ff,white_60%)] px-8 py-20 text-center">
             <div className="bg-grid absolute inset-0 opacity-70" aria-hidden />
             <div className="relative">
-              <Eyebrow>Get started</Eyebrow>
+              <BrandShield size={150} className="mb-6" />
+              <div>
+                <Eyebrow>Get started</Eyebrow>
+              </div>
               <h2 className="mx-auto mt-5 max-w-2xl font-display text-4xl leading-[1.05] font-semibold tracking-tight text-ink sm:text-6xl">
                 Ship <span className="text-shine">passwordless</span> login this week.
               </h2>
