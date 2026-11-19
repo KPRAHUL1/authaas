@@ -1,0 +1,8 @@
+import { Global, Module } from '@nestjs/common';
+import { NotificationService } from './notification.service.js';
+
+@Global()
+@Module({ providers: [NotificationService], exports: [NotificationService] })
+export class NotificationsModule {}
+
+export { NotificationService } from './notification.service.js';

@@ -1,0 +1,120 @@
+import { Injectable } from '@nestjs/common';
+import type { Application, Environment } from '@authaas/db';
+import {
+  ErrorCodes,
+  type CreateApplicationInput,
+  type UpdateApplicationInput,
+} from '@authaas/shared';
+import { AppError } from '../../common/errors.js';
+import { randomToken, sha256 } from '../../common/crypto.js';
+import { PrismaService } from '../../infra/prisma.service.js';
+
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** What the API returns for an application. Never includes the secret hash. */
+export const toApplicationView = (app: Application) => ({
+  id: app.id,
+  name: app.name,
+  type: app.type,
+  environment: app.environment,
+  status: app.status,
+  clientId: app.clientId,
+  hasSecret: app.clientSecretHash !== null,
+  secretRotatedAt: app.secretRotatedAt,
+  redirectUris: app.redirectUris,
+  postLogoutRedirectUris: app.postLogoutRedirectUris,
+  allowedOrigins: app.allowedOrigins,
+  createdAt: app.createdAt,
+  updatedAt: app.updatedAt,
+});
+
+const invalid = (message: string) => new AppError(ErrorCodes.VALIDATION_FAILED, message);
+
+/**
+ * Redirect URI policy:
+ * - production web apps require https; http is allowed only on loopback in development
+ * - native apps may also use private-use schemes (com.example.app:/callback)
+ * - all redirect URIs of one app share a host (pairwise subjects; see ADR 0002)
+ */
+function validateRedirectUris(uris: string[], type: Application['type'], environment: Environment) {
+  const hosts = new Set<string>();
+  for (const raw of uris) {
+    const url = new URL(raw);
+    const scheme = url.protocol.slice(0, -1);
+    if (scheme === 'https') {
+      hosts.add(url.host);
+    } else if (scheme === 'http') {
+      if (environment === 'PRODUCTION' || !LOOPBACK.has(url.hostname)) {
+        throw invalid(`${raw}: http is only allowed for localhost in development applications`);
+      }
+      hosts.add(url.host);
+    } else if (type === 'NATIVE' && scheme.includes('.')) {
+      hosts.add(scheme);
+    } else {
+      throw invalid(`${raw}: unsupported redirect URI scheme`);
+    }
+  }
+  if (hosts.size > 1) throw invalid('All redirect URIs of an application must use the same host');
+}
+
+@Injectable()
+export class ApplicationService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  list(organizationId: string) {
+    return this.prisma.application.findMany({ where: { organizationId }, orderBy: { createdAt: 'asc' } });
+  }
+
+  async get(organizationId: string, id: string) {
+    const app = await this.prisma.application.findFirst({ where: { id, organizationId } });
+    if (!app) throw AppError.notFound('Application');
+    return app;
+  }
+
+  /** Returns the plaintext secret exactly once, for confidential (WEB) clients. */
+  async create(organizationId: string, input: CreateApplicationInput) {
+    validateRedirectUris(input.redirectUris, input.type, input.environment);
+    const secret = input.type === 'WEB' ? randomToken(32) : null;
+    const app = await this.prisma.application.create({
+      data: {
+        organizationId,
+        name: input.name,
+        type: input.type,
+        environment: input.environment,
+        clientId: `app_${randomToken(16)}`,
+        clientSecretHash: secret ? sha256(secret) : null,
+        secretRotatedAt: secret ? new Date() : null,
+        redirectUris: input.redirectUris,
+        postLogoutRedirectUris: input.postLogoutRedirectUris,
+        allowedOrigins: input.allowedOrigins,
+      },
+    });
+    return { app, clientSecret: secret };
+  }
+
+  async update(organizationId: string, id: string, input: UpdateApplicationInput) {
+    const app = await this.get(organizationId, id);
+    if (input.redirectUris) validateRedirectUris(input.redirectUris, app.type, app.environment);
+    return this.prisma.application.update({ where: { id: app.id }, data: input });
+  }
+
+  async rotateSecret(organizationId: string, id: string) {
+    const app = await this.get(organizationId, id);
+    if (app.type !== 'WEB') throw invalid('Only web (confidential) applications have a client secret');
+    const secret = randomToken(32);
+    const updated = await this.prisma.application.update({
+      where: { id: app.id },
+      data: { clientSecretHash: sha256(secret), secretRotatedAt: new Date() },
+    });
+    return { app: updated, clientSecret: secret };
+  }
+
+  async remove(organizationId: string, id: string) {
+    const app = await this.get(organizationId, id);
+    await this.prisma.$transaction([
+      // Invalidate every token and grant issued to this client.
+      this.prisma.$executeRaw`DELETE FROM oidc_payloads WHERE payload->>'clientId' = ${app.clientId}`,
+      this.prisma.application.delete({ where: { id: app.id } }),
+    ]);
+  }
+}

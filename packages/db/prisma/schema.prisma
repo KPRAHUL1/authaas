@@ -1,0 +1,265 @@
+// AuthaaS data model. See docs/adr/0002-global-identity-pairwise-subjects.md.
+//
+// Identity is global (one person = one User across every tenant). Tenants never see
+// the User id: each organization receives a pairwise `subject` via OrganizationUser.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Identity ────────────────────────────────────────────────────────────────
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+}
+
+model User {
+  id          String     @id @default(uuid()) @db.Uuid
+  /// Opaque WebAuthn user handle (32 random bytes). Never derived from PII.
+  userHandle  Bytes      @unique
+  displayName String?
+  status      UserStatus @default(ACTIVE)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  passkeys      PasskeyCredential[]
+  contacts      VerifiedContact[]
+  memberships   Membership[]
+  organizations OrganizationUser[]
+
+  @@map("users")
+}
+
+model PasskeyCredential {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  /// base64url credential ID as returned by the authenticator.
+  credentialId String    @unique
+  publicKey    Bytes
+  counter      BigInt    @default(0)
+  transports   String[]
+  /// "singleDevice" | "multiDevice" (synced passkey).
+  deviceType   String
+  backedUp     Boolean
+  aaguid       String?
+  label        String
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
+  revokedAt    DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("passkey_credentials")
+}
+
+enum ContactType {
+  EMAIL
+  PHONE
+}
+
+/// Verified email/phone used for account recovery and (with consent scopes) released as claims.
+model VerifiedContact {
+  id         String      @id @default(uuid()) @db.Uuid
+  userId     String      @db.Uuid
+  type       ContactType
+  /// Normalized: lower-cased email, E.164 phone.
+  value      String
+  verifiedAt DateTime
+  createdAt  DateTime    @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([type, value])
+  @@index([userId])
+  @@map("verified_contacts")
+}
+
+// ─── Tenancy ─────────────────────────────────────────────────────────────────
+
+enum OrganizationStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model Organization {
+  id         String             @id @default(uuid()) @db.Uuid
+  name       String
+  slug       String             @unique
+  status     OrganizationStatus @default(ACTIVE)
+  /// The operator's own organization (owns first-party clients such as the portal).
+  isPlatform Boolean            @default(false)
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+
+  memberships  Membership[]
+  applications Application[]
+  users        OrganizationUser[]
+
+  @@map("organizations")
+}
+
+enum MemberRole {
+  OWNER
+  ADMIN
+  DEVELOPER
+}
+
+/// Portal access: which users administer which organizations.
+model Membership {
+  id             String     @id @default(uuid()) @db.Uuid
+  organizationId String     @db.Uuid
+  userId         String     @db.Uuid
+  role           MemberRole
+  createdAt      DateTime   @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@map("memberships")
+}
+
+/// End users who have signed in to at least one of the organization's applications.
+model OrganizationUser {
+  organizationId String   @db.Uuid
+  userId         String   @db.Uuid
+  /// Pairwise OIDC `sub` for this organization. Stable, opaque, unique per (org, user).
+  subject        String   @unique
+  firstSeenAt    DateTime @default(now())
+  lastSeenAt     DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, userId])
+  @@index([userId])
+  @@map("organization_users")
+}
+
+enum ApplicationType {
+  /// Server-side web app; confidential client with a secret.
+  WEB
+  /// Browser-only app; public client, PKCE only.
+  SPA
+  /// Mobile/desktop; public client, PKCE only.
+  NATIVE
+}
+
+enum Environment {
+  DEVELOPMENT
+  PRODUCTION
+}
+
+enum ApplicationStatus {
+  ACTIVE
+  DISABLED
+}
+
+model Application {
+  id                     String            @id @default(uuid()) @db.Uuid
+  organizationId         String            @db.Uuid
+  name                   String
+  type                   ApplicationType
+  environment            Environment       @default(DEVELOPMENT)
+  status                 ApplicationStatus @default(ACTIVE)
+  clientId               String            @unique
+  /// SHA-256 of a 256-bit random secret. Null for public clients.
+  clientSecretHash       String?
+  secretRotatedAt        DateTime?
+  /// Exact-match allowlists. No wildcards.
+  redirectUris           String[]
+  postLogoutRedirectUris String[]
+  allowedOrigins         String[]
+  /// Operator-owned client (e.g. developer portal). Receives the global user id as `sub`.
+  firstParty             Boolean           @default(false)
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("applications")
+}
+
+// ─── OIDC provider storage ───────────────────────────────────────────────────
+
+/// Generic storage for oidc-provider models (Session, Grant, AuthorizationCode,
+/// RefreshToken, Interaction, ...). Durable in Postgres so restarts never drop sessions.
+model OidcPayload {
+  id         String
+  type       String
+  payload    Json
+  grantId    String?
+  userCode   String?
+  uid        String?
+  accountId  String?
+  expiresAt  DateTime?
+  consumedAt DateTime?
+
+  @@id([id, type])
+  @@index([grantId])
+  @@index([uid])
+  @@index([accountId, type])
+  @@index([expiresAt])
+  @@map("oidc_payloads")
+}
+
+enum SigningKeyStatus {
+  /// Signs new tokens.
+  ACTIVE
+  /// Still published in JWKS so previously issued tokens validate.
+  RETIRING
+  /// Removed from JWKS.
+  RETIRED
+}
+
+model SigningKey {
+  /// JWK `kid`.
+  id                  String           @id
+  alg                 String
+  status              SigningKeyStatus
+  /// Private JWK encrypted with the key-encryption key (AES-256-GCM locally, KMS in AWS).
+  encryptedPrivateKey String
+  publicJwk           Json
+  createdAt           DateTime         @default(now())
+  retiredAt           DateTime?
+
+  @@index([status])
+  @@map("signing_keys")
+}
+
+// ─── Audit ───────────────────────────────────────────────────────────────────
+
+enum AuditOutcome {
+  SUCCESS
+  FAILURE
+  DENIED
+}
+
+/// Append-only (UPDATE/DELETE blocked by trigger). No FKs so history survives deletions.
+model AuditEvent {
+  id             String       @id @default(uuid()) @db.Uuid
+  occurredAt     DateTime     @default(now())
+  organizationId String?      @db.Uuid
+  actorUserId    String?      @db.Uuid
+  action         String
+  outcome        AuditOutcome
+  targetType     String?
+  targetId       String?
+  ip             String?
+  userAgent      String?
+  requestId      String?
+  metadata       Json         @default("{}")
+
+  @@index([organizationId, occurredAt])
+  @@index([actorUserId, occurredAt])
+  @@map("audit_events")
+}

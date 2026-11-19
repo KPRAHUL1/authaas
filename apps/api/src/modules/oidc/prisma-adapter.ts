@@ -1,0 +1,68 @@
+import type { Prisma, PrismaClient } from '@authaas/db';
+import type { Adapter, AdapterPayload } from 'oidc-provider';
+
+export type ClientLoader = (clientId: string) => Promise<AdapterPayload | undefined>;
+
+/**
+ * Durable oidc-provider storage in Postgres (one row per model instance). Clients are
+ * not stored here: they are projected from the `applications` table by `loadClient`.
+ */
+export function createPrismaAdapter(prisma: PrismaClient, loadClient: ClientLoader) {
+  return class PrismaAdapter implements Adapter {
+    constructor(private readonly type: string) {}
+
+    async upsert(id: string, payload: AdapterPayload, expiresIn: number) {
+      const data = {
+        payload: payload as Prisma.InputJsonObject,
+        grantId: payload.grantId ?? null,
+        userCode: payload.userCode ?? null,
+        uid: payload.uid ?? null,
+        accountId: payload.accountId ?? null,
+        expiresAt: expiresIn ? new Date(Date.now() + expiresIn * 1000) : null,
+      };
+      await prisma.oidcPayload.upsert({
+        where: { id_type: { id, type: this.type } },
+        create: { id, type: this.type, ...data },
+        update: data,
+      });
+    }
+
+    async find(id: string) {
+      if (this.type === 'Client') return loadClient(id);
+      return this.toPayload(await prisma.oidcPayload.findUnique({ where: { id_type: { id, type: this.type } } }));
+    }
+
+    async findByUid(uid: string) {
+      return this.toPayload(await prisma.oidcPayload.findFirst({ where: { type: this.type, uid } }));
+    }
+
+    async findByUserCode(userCode: string) {
+      return this.toPayload(await prisma.oidcPayload.findFirst({ where: { type: this.type, userCode } }));
+    }
+
+    async consume(id: string) {
+      await prisma.oidcPayload.updateMany({
+        where: { id, type: this.type },
+        data: { consumedAt: new Date() },
+      });
+    }
+
+    async destroy(id: string) {
+      await prisma.oidcPayload.deleteMany({ where: { id, type: this.type } });
+    }
+
+    async revokeByGrantId(grantId: string) {
+      await prisma.oidcPayload.deleteMany({ where: { grantId } });
+    }
+
+    private toPayload(
+      row: { payload: Prisma.JsonValue; expiresAt: Date | null; consumedAt: Date | null } | null,
+    ): AdapterPayload | undefined {
+      if (!row || (row.expiresAt && row.expiresAt <= new Date())) return undefined;
+      return {
+        ...(row.payload as AdapterPayload),
+        ...(row.consumedAt ? { consumed: Math.floor(row.consumedAt.getTime() / 1000) } : {}),
+      };
+    }
+  };
+}
