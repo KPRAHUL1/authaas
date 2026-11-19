@@ -19,6 +19,9 @@
     "test": {
       "dependsOn": ["^build"],
       "cache": false
+    },
+    "@authaas/db#typecheck": {
+      "dependsOn": ["build"]
     }
   }
 }

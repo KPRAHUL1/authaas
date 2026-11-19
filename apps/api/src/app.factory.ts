@@ -9,8 +9,13 @@ import { RateLimiter } from './infra/rate-limiter.js';
 import { OidcService } from './modules/oidc/index.js';
 
 export async function createApp() {
-  // Body parsing is registered manually below: oidc-provider must receive raw request bodies.
+  // Body parsing is registered manually: oidc-provider must receive raw request bodies.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false, bufferLogs: true });
+  return configureApp(app);
+}
+
+/** Middleware shared by the server and the integration tests. */
+export function configureApp(app: NestExpressApplication) {
   const env = app.get<Env>(ENV);
   app.useLogger(app.get(Logger));
   app.set('trust proxy', env.TRUST_PROXY);

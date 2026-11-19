@@ -1,0 +1,126 @@
+'use server';
+
+import { createApplicationSchema, updateApplicationSchema } from '@authaas/shared';
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { api, ApiError, type Application } from '@/lib/api';
+
+export interface ActionState {
+  error?: string;
+  /** Shown exactly once after creating an app or rotating its secret. */
+  secret?: string;
+  clientId?: string;
+  ok?: boolean;
+}
+
+const lines = (v: FormDataEntryValue | null) =>
+  String(v ?? '')
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+const failure = (err: unknown): ActionState => ({
+  error: err instanceof ApiError ? err.message : 'Something went wrong',
+});
+
+export async function createOrganization(formData: FormData) {
+  const org = await api<{ id: string }>('/v1/organizations', {
+    method: 'POST',
+    body: { name: String(formData.get('name') ?? '') },
+  });
+  redirect(`/orgs/${org.id}`);
+}
+
+export async function createApplication(orgId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = createApplicationSchema.safeParse({
+    name: formData.get('name'),
+    type: formData.get('type'),
+    environment: formData.get('environment'),
+    redirectUris: lines(formData.get('redirectUris')),
+    postLogoutRedirectUris: lines(formData.get('postLogoutRedirectUris')),
+    allowedOrigins: lines(formData.get('allowedOrigins')),
+  });
+  if (!parsed.success) return { error: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') };
+  try {
+    const app = await api<Application & { clientSecret: string | null }>(`/v1/organizations/${orgId}/applications`, {
+      method: 'POST',
+      body: parsed.data,
+    });
+    revalidatePath(`/orgs/${orgId}`);
+    return { ok: true, clientId: app.clientId, secret: app.clientSecret ?? undefined };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+export async function updateApplication(orgId: string, appId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = updateApplicationSchema.safeParse({
+    name: formData.get('name'),
+    redirectUris: lines(formData.get('redirectUris')),
+    postLogoutRedirectUris: lines(formData.get('postLogoutRedirectUris')),
+    allowedOrigins: lines(formData.get('allowedOrigins')),
+  });
+  if (!parsed.success) return { error: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') };
+  try {
+    await api(`/v1/organizations/${orgId}/applications/${appId}`, { method: 'PATCH', body: parsed.data });
+    revalidatePath(`/orgs/${orgId}/apps/${appId}`);
+    return { ok: true };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+export async function rotateSecret(orgId: string, appId: string): Promise<ActionState> {
+  try {
+    const app = await api<{ clientSecret: string }>(`/v1/organizations/${orgId}/applications/${appId}/rotate-secret`, {
+      method: 'POST',
+    });
+    return { secret: app.clientSecret };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+export async function deleteApplication(orgId: string, appId: string) {
+  await api(`/v1/organizations/${orgId}/applications/${appId}`, { method: 'DELETE' });
+  redirect(`/orgs/${orgId}`);
+}
+
+export async function revokePasskey(id: string): Promise<ActionState> {
+  try {
+    await api(`/v1/me/passkeys/${id}`, { method: 'DELETE' });
+    revalidatePath('/account');
+    return { ok: true };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+export async function startContact(target: { type: 'EMAIL' | 'PHONE'; value: string }): Promise<ActionState> {
+  try {
+    await api('/v1/me/contacts/start', { method: 'POST', body: target });
+    return { ok: true };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+export async function verifyContact(code: string): Promise<ActionState> {
+  try {
+    await api('/v1/me/contacts/verify', { method: 'POST', body: { code } });
+    revalidatePath('/account');
+    return { ok: true };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+export async function removeContact(id: string) {
+  await api(`/v1/me/contacts/${id}`, { method: 'DELETE' });
+  revalidatePath('/account');
+}
+
+export async function revokeSession(id: string) {
+  await api(`/v1/me/sessions/${id}`, { method: 'DELETE' });
+  revalidatePath('/account');
+}

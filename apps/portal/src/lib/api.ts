@@ -1,0 +1,101 @@
+import 'server-only';
+import type { ApiErrorBody } from '@authaas/shared';
+import { redirect } from 'next/navigation';
+import { env } from './env';
+import { sessionStore } from './session';
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** Server-side call to the management API with the signed-in user's access token. */
+export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const session = await sessionStore.get();
+  if (!session || session.expiresAt <= Math.floor(Date.now() / 1000) + 10) redirect('/auth/login');
+
+  const res = await fetch(`${env.apiUrl}${path}`, {
+    method: init.method ?? 'GET',
+    headers: {
+      authorization: `Bearer ${session.accessToken}`,
+      ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}),
+    },
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    cache: 'no-store',
+  });
+  if (res.status === 401) redirect('/auth/login');
+  if (res.status === 204) return undefined as T;
+  const data: unknown = await res.json().catch(() => undefined);
+  if (!res.ok) {
+    const err = (data as ApiErrorBody | undefined)?.error;
+    throw new ApiError(res.status, err?.code ?? 'internal_error', err?.message ?? 'Request failed');
+  }
+  return data as T;
+}
+
+// ─── Response types ──────────────────────────────────────────────────────────
+
+export interface Me {
+  id: string;
+  displayName: string | null;
+  memberships: { role: string; organization: { id: string; name: string; slug: string } }[];
+}
+export interface Organization {
+  id: string;
+  name: string;
+  slug: string;
+  role: string;
+}
+export interface Application {
+  id: string;
+  name: string;
+  type: 'WEB' | 'SPA' | 'NATIVE';
+  environment: 'DEVELOPMENT' | 'PRODUCTION';
+  status: string;
+  clientId: string;
+  hasSecret: boolean;
+  secretRotatedAt: string | null;
+  redirectUris: string[];
+  postLogoutRedirectUris: string[];
+  allowedOrigins: string[];
+  createdAt: string;
+}
+export interface Passkey {
+  id: string;
+  label: string;
+  deviceType: string;
+  backedUp: boolean;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+export interface Contact {
+  id: string;
+  type: 'EMAIL' | 'PHONE';
+  value: string;
+  verifiedAt: string;
+}
+export interface Session {
+  id: string;
+  signedInAt: string | null;
+  expiresAt: string;
+  applications: string[];
+}
+export interface OrgUser {
+  subject: string;
+  firstSeenAt: string;
+  lastSeenAt: string;
+}
+export interface AuditEvent {
+  id: string;
+  occurredAt: string;
+  action: string;
+  outcome: string;
+  targetType: string | null;
+  targetId: string | null;
+  ip: string | null;
+}

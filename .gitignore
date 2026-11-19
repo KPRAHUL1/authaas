@@ -14,3 +14,4 @@ playwright-report/
 *.tfstate
 *.tfstate.*
 *.tfplan
+next-env.d.ts
