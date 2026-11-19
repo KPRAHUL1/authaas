@@ -21,14 +21,15 @@ export const metadata: Metadata = {
 };
 
 function LogoMark() {
-  // Animated brand mark (CSS animation lives inside the SVG).
+  // The brand logo (supplied artwork, transparent background).
   return (
     <img
-      src="/brand/shield-animated.svg"
-      alt=""
-      width={36}
-      height={36}
-      className="h-9 w-9 transition duration-500 group-hover:-translate-y-0.5 group-hover:scale-110"
+      src="/brand/logo.webp"
+      srcSet="/brand/logo.webp 1x, /brand/logo@2x.webp 2x"
+      alt="Authora: Passwordless. Effortless. Secure."
+      width={640}
+      height={179}
+      className="h-9 w-auto transition duration-500 group-hover:-translate-y-0.5"
     />
   );
 }
@@ -42,7 +43,6 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <header className={ui.topbar}>
           <Link href="/" className={ui.brand}>
             <LogoMark />
-            AuthaaS
             <span className="hidden rounded-full border border-line px-2 py-0.5 font-mono text-[10px] font-medium tracking-widest text-ink-soft uppercase sm:inline">
               Developer
             </span>

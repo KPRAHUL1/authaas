@@ -501,11 +501,12 @@ function Card({
       <main className={ui.card}>
         {/* Animated brand mark (CSS animation lives inside the SVG). */}
         <img
-          src="/brand/shield-animated.svg"
-          alt=""
-          width={56}
-          height={56}
-          className="mb-2 -ml-1 h-14 w-14"
+          src="/brand/logo.webp"
+          srcSet="/brand/logo.webp 1x, /brand/logo@2x.webp 2x"
+          alt="Authora: Passwordless. Effortless. Secure."
+          width={640}
+          height={179}
+          className="mb-3 h-11 w-auto self-start"
         />
         {/* Re-keyed per step so each step slides in. */}
         <div key={title} className="animate-step flex flex-col gap-3">

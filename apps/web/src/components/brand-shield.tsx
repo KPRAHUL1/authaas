@@ -29,11 +29,11 @@ export function BrandShield({ size = 160, className = '' }: { size?: number; cla
         transition={{ duration: 5, repeat: Infinity, ease: 'easeInOut' }}
       >
         <img
-          src="/brand/shield-animated.svg"
+          src="/brand/shield.webp"
           alt=""
           width={size}
           height={size}
-          className="h-full w-full"
+          className="h-full w-full object-contain drop-shadow-[0_14px_30px_rgb(47_91_255/0.45)]"
         />
       </motion.div>
     </motion.div>

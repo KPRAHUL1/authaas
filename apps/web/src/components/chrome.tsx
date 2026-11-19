@@ -5,22 +5,19 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { site } from '@/site';
 
-export function Logo() {
+/** The brand logo (supplied artwork, transparent background). */
+export function Logo({ size = 'md' }: { size?: 'md' | 'lg' }) {
+  const h = size === 'lg' ? 'h-14' : 'h-10';
   return (
-    <Link
-      href="/"
-      className="group flex items-center gap-2.5 font-display text-[19px] font-semibold tracking-tight text-ink"
-    >
-      {/* Animated brand mark (CSS animation lives inside the SVG). */}
-
+    <Link href="/" aria-label={`${site.name} home`} className="group inline-flex shrink-0">
       <img
-        src="/brand/shield-animated.svg"
-        alt=""
-        width={38}
-        height={38}
-        className="h-9.5 w-9.5 transition duration-500 group-hover:-translate-y-0.5 group-hover:scale-110 group-hover:drop-shadow-[0_6px_14px_rgb(47_91_255/0.45)]"
+        src="/brand/logo.webp"
+        srcSet="/brand/logo.webp 1x, /brand/logo@2x.webp 2x"
+        alt="Authora: Passwordless. Effortless. Secure."
+        width={640}
+        height={179}
+        className={`${h} w-auto transition duration-500 group-hover:-translate-y-0.5 group-hover:drop-shadow-[0_8px_16px_rgb(47_91_255/0.35)]`}
       />
-      {site.name}
     </Link>
   );
 }
@@ -136,7 +133,7 @@ export function Footer() {
     <footer className="relative overflow-hidden border-t border-line bg-white">
       <div className="mx-auto grid max-w-6xl gap-10 px-5 pt-16 pb-10 sm:grid-cols-2 lg:grid-cols-5">
         <div className="flex flex-col gap-4 lg:col-span-2">
-          <Logo />
+          <Logo size="lg" />
           <p className="max-w-xs text-[15px] leading-relaxed text-ink-soft">
             {site.tagline}. Built on OpenID Connect and WebAuthn.
           </p>
