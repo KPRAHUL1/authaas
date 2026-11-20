@@ -2,6 +2,10 @@
 #   push to main            -> build + push images, deploy to staging
 #   manual (production)     -> deploy an image tag already running in staging
 #
+# Exception: the public website (apps/web) is a static export with this environment's URLs
+# baked in, so the deploy job builds it per environment from the same commit and pushes it
+# as authaas/web:<sha>-<environment> (skipped when that tag already exists).
+#
 # Disabled until the repository variable DEPLOY_ENABLED is set to "true" (see
 # docs/deployment.md). Authentication uses GitHub OIDC; there are no AWS keys in GitHub.
 # The production environment should require reviewers in GitHub settings.
@@ -86,7 +90,64 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
-      - name: Migrate the database, then roll out api, login and portal
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Check for an existing website image
+        id: web
+        run: |
+          echo "image=${{ steps.ecr.outputs.registry }}/authaas/web:${IMAGE_TAG}-${TARGET}" >> "$GITHUB_OUTPUT"
+          if aws ecr describe-images --repository-name authaas/web --image-ids "imageTag=${IMAGE_TAG}-${TARGET}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check website build variables
+        if: steps.web.outputs.exists != 'true'
+        env:
+          PORTAL_URL: ${{ vars.PORTAL_URL }}
+          AUTH_URL: ${{ vars.AUTH_URL }}
+          WEB_CONTACT_EMAIL: ${{ vars.WEB_CONTACT_EMAIL }}
+          WEB_SECURITY_EMAIL: ${{ vars.WEB_SECURITY_EMAIL }}
+        run: |
+          for v in PORTAL_URL AUTH_URL WEB_CONTACT_EMAIL WEB_SECURITY_EMAIL; do
+            [ -n "${!v}" ] || { echo "::error::Set the $v variable in the ${TARGET} environment."; exit 1; }
+          done
+      - name: Check out the commit being deployed (website source)
+        if: steps.web.outputs.exists != 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.IMAGE_TAG }}
+          path: web-src
+      - if: steps.web.outputs.exists != 'true'
+        uses: docker/setup-buildx-action@v3
+      - name: Build website
+        if: steps.web.outputs.exists != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: web-src
+          file: web-src/apps/web/Dockerfile
+          load: true
+          tags: ${{ steps.web.outputs.image }}
+          build-args: |
+            NEXT_PUBLIC_PORTAL_URL=${{ vars.PORTAL_URL }}
+            NEXT_PUBLIC_ISSUER=${{ vars.AUTH_URL }}/oidc
+            NEXT_PUBLIC_DEMO_URL=${{ vars.WEB_DEMO_URL || vars.PORTAL_URL }}
+            NEXT_PUBLIC_CONTACT_EMAIL=${{ vars.WEB_CONTACT_EMAIL }}
+            NEXT_PUBLIC_SECURITY_EMAIL=${{ vars.WEB_SECURITY_EMAIL }}
+          cache-from: type=gha,scope=web-${{ env.TARGET }}
+          cache-to: type=gha,mode=max,scope=web-${{ env.TARGET }}
+      - name: Block on critical vulnerabilities before pushing (website)
+        if: steps.web.outputs.exists != 'true'
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          scan-type: image
+          image-ref: ${{ steps.web.outputs.image }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+      - if: steps.web.outputs.exists != 'true'
+        run: docker push "${{ steps.web.outputs.image }}"
+      - name: Migrate the database, then roll out api, login, portal and web
         run: scripts/deploy/ecs-deploy.sh
         env:
           ENVIRONMENT: ${{ env.TARGET }}
@@ -94,7 +155,10 @@ jobs:
           ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
           PRIVATE_SUBNET_IDS: ${{ vars.PRIVATE_SUBNET_IDS }}
           TASK_SECURITY_GROUP_ID: ${{ vars.TASK_SECURITY_GROUP_ID }}
+          WEB_IMAGE_TAG: ${{ env.IMAGE_TAG }}-${{ env.TARGET }}
       - name: Smoke test
         run: |
           curl -fsS "${{ vars.AUTH_URL }}/oidc/.well-known/openid-configuration" | jq -e '.issuer'
           curl -fsS -o /dev/null "${{ vars.PORTAL_URL }}/"
+          curl -fsS "${{ vars.WEB_URL }}/healthz"
+          curl -fsS -o /dev/null "${{ vars.WEB_URL }}/"

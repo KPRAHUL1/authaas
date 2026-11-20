@@ -26,10 +26,21 @@ variable "portal_domain" {
   type        = string
 }
 
+variable "web_domain" {
+  description = "Public website + docs, e.g. example.com or www.example.com. Independent of auth_domain: it has its own certificate and may live in another hosted zone."
+  type        = string
+}
+
+variable "web_hosted_zone_name" {
+  description = "Route 53 public hosted zone of web_domain. Defaults to hosted_zone_name."
+  type        = string
+  default     = null
+}
+
 # ─── Images ──────────────────────────────────────────────────────────────────
 
 variable "ecr_repository_urls" {
-  description = "From the bootstrap stack output: { api, login, portal }."
+  description = "From the bootstrap stack output: { api, login, portal, web }."
   type        = map(string)
 }
 

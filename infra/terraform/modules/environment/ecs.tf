@@ -1,4 +1,4 @@
-# ECS Fargate cluster, IAM, and the three services. Database migrations run as a one-off
+# ECS Fargate cluster, IAM, and the four services. Database migrations run as a one-off
 # task (same image as the API) before each rollout; see .github/workflows/deploy.yml.
 
 resource "aws_ecs_cluster" "this" {
@@ -77,7 +77,7 @@ resource "aws_iam_role_policy" "api" {
   policy = data.aws_iam_policy_document.api.json
 }
 
-# Login and portal need no AWS permissions at runtime.
+# Login, portal and the public website need no AWS permissions at runtime.
 resource "aws_iam_role" "web" {
   name               = "${local.name}-web"
   assume_role_policy = data.aws_iam_policy_document.ecs_tasks_trust.json
@@ -206,6 +206,32 @@ module "portal" {
     PORTAL_CLIENT_SECRET  = local.secret.PORTAL_CLIENT_SECRET
     PORTAL_SESSION_SECRET = local.secret.PORTAL_SESSION_SECRET
   }
+  environment               = local.common_service.environment
+  cluster_arn               = local.common_service.cluster_arn
+  cluster_name              = local.common_service.cluster_name
+  subnet_ids                = local.common_service.subnet_ids
+  security_group_ids        = local.common_service.security_group_ids
+  execution_role_arn        = local.common_service.execution_role_arn
+  service_connect_namespace = local.common_service.service_connect_namespace
+  log_retention_days        = local.common_service.log_retention_days
+  log_kms_key_arn           = local.common_service.log_kms_key_arn
+}
+
+# Public website + docs: static files served by nginx. The image is built per environment
+# (URLs are baked in at build time) and tagged <git sha>-<environment>.
+module "web" {
+  source                    = "../ecs-service"
+  name                      = "web"
+  image                     = "${var.ecr_repository_urls["web"]}:${var.initial_image_tag}-${var.environment}"
+  container_port            = 8080
+  cpu                       = var.services["web"].cpu
+  memory                    = var.services["web"].memory
+  desired_count             = var.services["web"].desired
+  min_count                 = var.services["web"].min
+  max_count                 = var.services["web"].max
+  task_role_arn             = aws_iam_role.web.arn
+  target_group_arn          = aws_lb_target_group.this["web"].arn
+  health_check_command      = ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz || exit 1"]
   environment               = local.common_service.environment
   cluster_arn               = local.common_service.cluster_arn
   cluster_name              = local.common_service.cluster_name

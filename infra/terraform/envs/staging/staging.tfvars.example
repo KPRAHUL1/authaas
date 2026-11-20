@@ -3,14 +3,20 @@ region           = "us-east-1"
 hosted_zone_name = "example.com"
 auth_domain      = "auth.staging.example.com"
 portal_domain    = "portal.staging.example.com"
+# Public website + docs: its own host and certificate, independent of auth_domain.
+# Set web_hosted_zone_name when it lives in a different Route 53 zone.
+web_domain = "www.staging.example.com"
+# web_hosted_zone_name = "example.org"
 
 # From `terraform output ecr_repositories` in infra/terraform/bootstrap.
 ecr_repository_urls = {
   api    = "123456789012.dkr.ecr.us-east-1.amazonaws.com/authaas/api"
   login  = "123456789012.dkr.ecr.us-east-1.amazonaws.com/authaas/login"
   portal = "123456789012.dkr.ecr.us-east-1.amazonaws.com/authaas/portal"
+  web    = "123456789012.dkr.ecr.us-east-1.amazonaws.com/authaas/web"
 }
 # Git SHA of images already pushed to ECR (first apply only; CI deploys afterwards).
+# The web image must exist as <sha>-staging (built with this environment's URLs).
 initial_image_tag = "replace-with-git-sha"
 
 alarm_email  = "oncall@example.com"

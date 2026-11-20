@@ -79,7 +79,7 @@ resource "aws_s3_bucket_public_access_block" "state" {
 # ─── Container registry ──────────────────────────────────────────────────────
 
 locals {
-  repositories = ["api", "login", "portal"]
+  repositories = ["api", "login", "portal", "web"]
 }
 
 resource "aws_ecr_repository" "this" {

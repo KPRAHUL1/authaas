@@ -21,6 +21,11 @@ variable "region" { type = string }
 variable "hosted_zone_name" { type = string }
 variable "auth_domain" { type = string }
 variable "portal_domain" { type = string }
+variable "web_domain" { type = string }
+variable "web_hosted_zone_name" {
+  type    = string
+  default = null
+}
 variable "ecr_repository_urls" { type = map(string) }
 variable "initial_image_tag" { type = string }
 variable "alarm_email" { type = string }
@@ -42,14 +47,16 @@ module "environment" {
   environment = "staging"
   region      = var.region
 
-  hosted_zone_name    = var.hosted_zone_name
-  auth_domain         = var.auth_domain
-  portal_domain       = var.portal_domain
-  ecr_repository_urls = var.ecr_repository_urls
-  initial_image_tag   = var.initial_image_tag
-  alarm_email         = var.alarm_email
-  mail_from           = var.mail_from
-  sms_provider        = var.sms_provider
+  hosted_zone_name     = var.hosted_zone_name
+  auth_domain          = var.auth_domain
+  portal_domain        = var.portal_domain
+  web_domain           = var.web_domain
+  web_hosted_zone_name = var.web_hosted_zone_name
+  ecr_repository_urls  = var.ecr_repository_urls
+  initial_image_tag    = var.initial_image_tag
+  alarm_email          = var.alarm_email
+  mail_from            = var.mail_from
+  sms_provider         = var.sms_provider
 
   vpc_cidr           = "10.20.0.0/16"
   az_count           = 2
@@ -68,6 +75,7 @@ module "environment" {
     api    = { cpu = 512, memory = 1024, desired = 1, min = 1, max = 3 }
     login  = { cpu = 256, memory = 512, desired = 1, min = 1, max = 2 }
     portal = { cpu = 256, memory = 512, desired = 1, min = 1, max = 2 }
+    web    = { cpu = 256, memory = 512, desired = 1, min = 1, max = 2 }
   }
   log_retention_days = 30
 }
@@ -80,5 +88,6 @@ output "deploy" {
     TASK_SECURITY_GROUP_ID = module.environment.task_security_group_id
     AUTH_URL               = module.environment.auth_url
     PORTAL_URL             = module.environment.portal_url
+    WEB_URL                = module.environment.web_url
   }
 }

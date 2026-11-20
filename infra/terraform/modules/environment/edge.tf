@@ -4,6 +4,10 @@
 #                   /interaction/*/api*   -> api
 #                   *                     -> login (static hosted-login UI)
 #   portal.<domain> *                     -> portal
+#   <web domain>    *                     -> web (public website + docs, static)
+#
+# The website domain is independent of the auth domain: it has its own ACM certificate
+# (attached to the same HTTPS listener via SNI) and may live in another hosted zone.
 #
 # Management (/v1/*) and health routes are not exposed publicly; the portal reaches the
 # API privately through ECS Service Connect.
@@ -34,6 +38,35 @@ resource "aws_route53_record" "cert_validation" {
 resource "aws_acm_certificate_validation" "this" {
   certificate_arn         = aws_acm_certificate.this.arn
   validation_record_fqdns = [for r in aws_route53_record.cert_validation : r.fqdn]
+}
+
+# ─── Website certificate (own domain) ────────────────────────────────────────
+
+data "aws_route53_zone" "web" {
+  name = coalesce(var.web_hosted_zone_name, var.hosted_zone_name)
+}
+
+resource "aws_acm_certificate" "web" {
+  domain_name       = var.web_domain
+  validation_method = "DNS"
+  lifecycle { create_before_destroy = true }
+}
+
+resource "aws_route53_record" "web_cert_validation" {
+  for_each = {
+    for o in aws_acm_certificate.web.domain_validation_options : o.domain_name => o
+  }
+  zone_id         = data.aws_route53_zone.web.zone_id
+  name            = each.value.resource_record_name
+  type            = each.value.resource_record_type
+  records         = [each.value.resource_record_value]
+  ttl             = 300
+  allow_overwrite = true
+}
+
+resource "aws_acm_certificate_validation" "web" {
+  certificate_arn         = aws_acm_certificate.web.arn
+  validation_record_fqdns = [for r in aws_route53_record.web_cert_validation : r.fqdn]
 }
 
 # ─── ALB access logs (S3) ────────────────────────────────────────────────────
@@ -127,6 +160,7 @@ locals {
     api    = { port = 4000, health = "/health/ready" }
     login  = { port = 8080, health = "/healthz" }
     portal = { port = 3000, health = "/" }
+    web    = { port = 8080, health = "/healthz" }
   }
 }
 
@@ -183,7 +217,14 @@ locals {
     interaction = { priority = 20, host = var.auth_domain, paths = ["/interaction/*/api*"], target = "api" }
     login       = { priority = 30, host = var.auth_domain, paths = ["/*"], target = "login" }
     portal      = { priority = 40, host = var.portal_domain, paths = ["/*"], target = "portal" }
+    web         = { priority = 50, host = var.web_domain, paths = ["/*"], target = "web" }
   }
+}
+
+# The website's certificate, served by SNI next to the auth/portal certificate.
+resource "aws_lb_listener_certificate" "web" {
+  listener_arn    = aws_lb_listener.https.arn
+  certificate_arn = aws_acm_certificate_validation.web.certificate_arn
 }
 
 resource "aws_lb_listener_rule" "this" {
@@ -207,6 +248,17 @@ resource "aws_route53_record" "app" {
   zone_id  = data.aws_route53_zone.this.zone_id
   name     = each.key
   type     = "A"
+  alias {
+    name                   = aws_lb.this.dns_name
+    zone_id                = aws_lb.this.zone_id
+    evaluate_target_health = true
+  }
+}
+
+resource "aws_route53_record" "web" {
+  zone_id = data.aws_route53_zone.web.zone_id
+  name    = var.web_domain
+  type    = "A"
   alias {
     name                   = aws_lb.this.dns_name
     zone_id                = aws_lb.this.zone_id

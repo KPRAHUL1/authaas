@@ -2,15 +2,18 @@
 # Rolls an image tag out to one environment:
 #   1. run database migrations + seed as a one-off Fargate task, abort on failure
 #   2. register new task-definition revisions (latest Terraform-managed revision + new image)
-#   3. update api, then login and portal; wait until all services are stable
+#   3. update api, then login, portal and web; wait until all services are stable
 # ECS deployment circuit breakers roll a failing service back automatically.
 #
 # Required env: ENVIRONMENT ECR_REGISTRY ECS_CLUSTER PRIVATE_SUBNET_IDS
 #               TASK_SECURITY_GROUP_ID IMAGE_TAG
+# Optional env: WEB_IMAGE_TAG (default <IMAGE_TAG>-<ENVIRONMENT>: the website image is
+#               built per environment because its public URLs are baked in)
 set -euo pipefail
 
 : "${ENVIRONMENT:?}" "${ECR_REGISTRY:?}" "${ECS_CLUSTER:?}" "${PRIVATE_SUBNET_IDS:?}"
 : "${TASK_SECURITY_GROUP_ID:?}" "${IMAGE_TAG:?}"
+WEB_IMAGE_TAG="${WEB_IMAGE_TAG:-${IMAGE_TAG}-${ENVIRONMENT}}"
 
 prefix="authaas-${ENVIRONMENT}"
 tmp="$(mktemp)"
@@ -33,7 +36,11 @@ register() {
     --query taskDefinition.taskDefinitionArn --output text
 }
 
-image() { echo "${ECR_REGISTRY}/authaas/$1:${IMAGE_TAG}"; }
+image() {
+  local tag="$IMAGE_TAG"
+  [[ "$1" == web ]] && tag="$WEB_IMAGE_TAG"
+  echo "${ECR_REGISTRY}/authaas/$1:${tag}"
+}
 
 echo "::group::Migrations"
 migrate_td="$(register "${prefix}-migrate" "$(image api)")"
@@ -59,7 +66,7 @@ echo "::endgroup::"
 
 # The API goes first: migrations must stay backward compatible with the running version
 # (expand/contract), see docs/deployment.md.
-for service in api login portal; do
+for service in api login portal web; do
   echo "::group::Deploy $service"
   td="$(register "${prefix}-${service}" "$(image "$service")")"
   aws ecs update-service --cluster "$ECS_CLUSTER" --service "$service" --task-definition "$td" \
@@ -68,5 +75,5 @@ for service in api login portal; do
 done
 
 echo "Waiting for services to become stable..."
-aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services api login portal
+aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services api login portal web
 echo "Deployed ${IMAGE_TAG} to ${ENVIRONMENT}."
