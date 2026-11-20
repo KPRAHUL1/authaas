@@ -65,6 +65,7 @@ export function OrgNameForm({ action }: { action: FormAction }) {
           minLength={2}
           maxLength={100}
           placeholder="Acme Inc."
+          defaultValue={state.values?.name}
           autoComplete="organization"
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy('org-name', true, error)}
@@ -139,6 +140,7 @@ export function RegisterAppForm({
           minLength={2}
           maxLength={100}
           placeholder="Acme Web"
+          defaultValue={state.values?.name}
           aria-invalid={nameError ? true : undefined}
           aria-describedby={describedBy('app-name', true, nameError)}
         />
@@ -162,7 +164,7 @@ export function RegisterAppForm({
           className={ui.textarea}
           name="redirectUri"
           required
-          defaultValue={defaultRedirect}
+          defaultValue={state.values?.redirectUri ?? defaultRedirect}
           spellCheck={false}
           autoCapitalize="off"
           aria-invalid={redirectError ? true : undefined}
@@ -178,7 +180,7 @@ export function RegisterAppForm({
           id="environment"
           className={ui.input}
           name="environment"
-          defaultValue="DEVELOPMENT"
+          defaultValue={state.values?.environment || 'DEVELOPMENT'}
           aria-describedby="environment-help"
         >
           <option value="DEVELOPMENT">Development</option>

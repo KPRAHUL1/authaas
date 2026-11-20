@@ -26,6 +26,8 @@ export interface ActionState {
   redirectUri?: string;
   /** Messages shown under the form field they belong to. */
   fieldErrors?: FieldErrors;
+  /** What was typed, returned with errors: React resets a form to its defaults after an action. */
+  values?: Record<string, string>;
 }
 
 export type FieldErrors = Partial<Record<'name' | 'redirectUri', string>>;
@@ -44,8 +46,10 @@ export async function createOrganization(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const parsed = createOrganizationSchema.safeParse({ name: formData.get('name') ?? '' });
-  if (!parsed.success) return { fieldErrors: { name: 'Enter a name of 2 to 100 characters.' } };
+  const values = { name: String(formData.get('name') ?? '') };
+  const parsed = createOrganizationSchema.safeParse(values);
+  if (!parsed.success)
+    return { values, fieldErrors: { name: 'Enter a name of 2 to 100 characters.' } };
   let id: string;
   try {
     ({ id } = await api<{ id: string }>('/v1/organizations', {
@@ -53,7 +57,7 @@ export async function createOrganization(
       body: parsed.data,
     }));
   } catch (err) {
-    return failure(err);
+    return { ...failure(err), values };
   }
   revalidatePath('/', 'layout');
   redirect(`/onboarding?org=${id}&step=type`);
@@ -79,10 +83,15 @@ export async function registerApplication(
   formData: FormData,
 ): Promise<ActionState> {
   const redirectUri = String(formData.get('redirectUri') ?? '').trim();
+  const values = {
+    name: String(formData.get('name') ?? ''),
+    redirectUri,
+    environment: String(formData.get('environment') ?? ''),
+  };
   const parsed = createApplicationSchema.safeParse({
-    name: formData.get('name') ?? '',
+    name: values.name,
     type,
-    environment: formData.get('environment') ?? undefined,
+    environment: values.environment || undefined,
     redirectUris: redirectUri ? [redirectUri] : [],
     allowedOrigins: type === 'SPA' ? httpOrigin(redirectUri) : [],
   });
@@ -94,9 +103,9 @@ export async function registerApplication(
         fieldErrors.redirectUri = redirectUri
           ? 'Enter a full URL such as http://localhost:8080/callback, with no # or *.'
           : 'Enter the URL Authora sends users back to after sign-in.';
-      else return { error: 'Choose an environment and try again.' };
+      else return { values, error: 'Choose an environment and try again.' };
     }
-    return { fieldErrors };
+    return { values, fieldErrors };
   }
   try {
     const app = await api<Application & { clientSecret: string | null }>(
@@ -114,8 +123,8 @@ export async function registerApplication(
   } catch (err) {
     // The API's own checks beyond the schema are the redirect URI policy.
     if (err instanceof ApiError && err.code === ErrorCodes.VALIDATION_FAILED)
-      return { fieldErrors: { redirectUri: err.message } };
-    return failure(err);
+      return { values, fieldErrors: { redirectUri: err.message } };
+    return { ...failure(err), values };
   }
 }
 
