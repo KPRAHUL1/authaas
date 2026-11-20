@@ -49,6 +49,8 @@ passkey: inboxes and phone numbers get taken over. So this path never grants acc
    existing passkey or a recovery code during the wait: the owner is clearly still in control.
 6. After 24 hours, the user starts recovery again, confirms a new code, and creates a new
    passkey. Recovery grants nothing else.
+7. The request stays usable for another 24 hours. After that it expires: recovering then means
+   a new request, a new 24-hour wait and new alerts. A user has at most one open request.
 
 ## After any recovery
 
@@ -56,7 +58,8 @@ When recovery completes (code or email/phone), Authora:
 
 - adds the new passkey,
 - **signs the user out everywhere else**: every other session, grant and refresh token is
-  revoked, so apps must sign the user in again,
+  revoked, so apps must sign the user in again; developer-portal access tokens issued before the
+  recovery stop working at once, and pending passkey checks are cancelled,
 - sends a security alert to every verified contact,
 - records audit events (`recovery.completed`, `session.revoked_all`).
 
@@ -67,9 +70,11 @@ When recovery completes (code or email/phone), Authora:
 | One-time codes | 6 digits, hashed at rest, 10-minute lifetime, single use                 |
 | Recovery codes | 80-bit, hashed at rest, single use, regenerating invalidates the old set |
 | Attempt limit  | 5 wrong one-time codes and the code is destroyed                         |
+| Daily cap      | At most 20 wrong one-time codes a day per recovery address               |
 | Rate limits    | Per IP address and per recovery address; recovery codes per IP           |
-| No enumeration | Same response whether or not an address is registered                    |
+| No enumeration | Same response and timing whether or not an address is registered         |
 | Waiting period | Email/phone recovery completes no sooner than 24 hours after it starts   |
+| Expiry         | A request not completed within 24 hours after the wait expires           |
 | Notification   | Every verified contact is alerted when recovery starts and completes     |
 | Sign-out       | Completing recovery revokes every other session and refresh token        |
 

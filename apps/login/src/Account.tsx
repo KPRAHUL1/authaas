@@ -10,17 +10,21 @@ import { Card, ErrorText, message } from './App.js';
 import { ui } from './ui.js';
 
 type Purpose = 'verify' | 'add_passkey';
+/** Who asked for this check, as the portal saw them. */
+type CeremonyRequest = { purpose: Purpose; requestedAt: string; ip?: string; userAgent?: string };
 /** `verify` returns where to go; `add_passkey` returns the new passkey's options instead. */
 type Verified = { redirectTo?: string; options?: PublicKeyCredentialCreationOptionsJSON };
 
 /**
  * Step-up for the account page (the portal cannot run WebAuthn for the auth domain): verify
  * with an existing passkey, then, when adding one, create the new passkey. Returns to the
- * account page when done.
+ * portal when done. Shows when and from where the check was requested, so a user who was
+ * sent someone else's link can tell it is not theirs.
  */
 export function AccountCeremony({ id }: { id: string }) {
   const base = `/ceremonies/${encodeURIComponent(id)}`;
-  const [purpose, setPurpose] = useState<Purpose>();
+  const [request, setRequest] = useState<CeremonyRequest>();
+  const purpose = request?.purpose;
   const [enroll, setEnroll] = useState<PublicKeyCredentialCreationOptionsJSON>();
   const [error, setError] = useState<string>();
   const [fatal, setFatal] = useState(false);
@@ -28,8 +32,8 @@ export function AccountCeremony({ id }: { id: string }) {
 
   useEffect(() => {
     accountApi
-      .get<{ purpose: Purpose }>(base)
-      .then((c) => setPurpose(c.purpose))
+      .get<CeremonyRequest>(base)
+      .then(setRequest)
       .catch((err: unknown) => {
         setError(message(err));
         setFatal(true);
@@ -89,7 +93,13 @@ export function AccountCeremony({ id }: { id: string }) {
       <p className={ui.text}>
         {purpose === 'add_passkey'
           ? 'Before adding a passkey, unlock one of your existing passkeys.'
-          : 'Changes to your passkeys and recovery methods need a fresh check. Unlock one of your passkeys to continue for the next 5 minutes.'}
+          : 'Sensitive changes to your account and organizations need a fresh check. Unlock one of your passkeys to continue for the next 5 minutes.'}
+      </p>
+      <p className={ui.hint}>
+        Requested {new Date(request!.requestedAt).toLocaleString()}
+        {request!.ip && ` from ${request!.ip}`}
+        {request!.userAgent && ` (${request!.userAgent})`}. If you did not just ask for this in your
+        Authora account, close this page.
       </p>
       <button className={ui.primary} onClick={verify} disabled={busy} autoFocus>
         Verify with a passkey

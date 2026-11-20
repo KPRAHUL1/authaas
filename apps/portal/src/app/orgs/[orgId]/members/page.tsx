@@ -1,6 +1,7 @@
 import { changeMemberRole, inviteMember, removeMember, revokeInvitation } from '@/app/actions';
 import { ConfirmButton } from '@/components/forms';
 import { OrgHeader } from '@/components/org-tabs';
+import { StepUpNotice } from '@/components/step-up';
 import { InviteForm, RemoveMemberButton, RoleSelect } from '@/components/team-forms';
 import {
   api,
@@ -31,6 +32,12 @@ export default async function MembersPage({ params }: { params: Promise<{ orgId:
   return (
     <>
       <OrgHeader orgId={orgId} name={org.name} role={org.role} active="members" />
+
+      {canManage && (
+        <StepUpNotice returnTo={`/orgs/${orgId}/members`}>
+          Changing roles and inviting admins or owners needs a fresh check with your passkey.
+        </StepUpNotice>
+      )}
 
       <section className={ui.cardStack}>
         <h2 className={ui.h2}>Members</h2>

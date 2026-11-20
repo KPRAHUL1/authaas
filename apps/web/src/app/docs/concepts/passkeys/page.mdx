@@ -61,10 +61,17 @@ Every change is recorded in the audit log and announced to the user's verified e
 
 Adding or removing a passkey, adding or removing a recovery email or phone, and generating
 recovery codes all need a **fresh passkey check**: a user-verified passkey sign-in made in the
-last 5 minutes. Because passkeys only work on the auth domain, the account page sends the user
-there to unlock one of their passkeys, then back. The check is recorded on the server for that
-one account session; it is never taken from the browser, and it does not carry over to other
-devices or sessions.
+last 5 minutes. In the developer portal the same check guards inviting an admin or owner,
+changing a member's role, rotating a client secret and changing an application's redirect or
+logout URIs.
+
+Because passkeys only work on the auth domain, the portal sends the user there to unlock one of
+their passkeys, then back. The page shows when, from which IP address and with which browser
+the check was requested, so a user who was sent someone else's link can tell. The check counts
+only for the portal session that asked for it: the browser returns with a one-time code that the
+portal redeems with that session, so a link opened in another browser unlocks nothing. The
+check is recorded on the server; it is never taken from the browser, and it does not carry over
+to other devices or sessions.
 
 ## Browser support
 

@@ -38,12 +38,12 @@ when contacting support.
 | Code                          | HTTP | Meaning                                                       |
 | ----------------------------- | ---- | ------------------------------------------------------------- |
 | `validation_failed`           | 400  | The request body was invalid; `details` lists the fields      |
-| `unauthenticated`             | 401  | Missing, invalid or expired token                             |
+| `unauthenticated`             | 401  | Missing, invalid, expired or revoked token (sign-out)         |
 | `forbidden`                   | 403  | Signed in, but your role does not allow this                  |
 | `not_found`                   | 404  | Does not exist, or you are not a member of the organization   |
 | `conflict`                    | 409  | E.g. address already linked, last owner cannot leave          |
-| `rate_limited`                | 429  | Too many attempts; wait and retry                             |
-| `interaction_expired`         | 400  | The sign-in page timed out; start again from the app          |
+| `rate_limited`                | 429  | Too many attempts (some limits are per day); wait and retry   |
+| `interaction_expired`         | 400  | The page or passkey check timed out, or was started elsewhere |
 | `challenge_invalid`           | 400  | The passkey challenge expired or was already used             |
 | `passkey_verification_failed` | 400  | The passkey signature could not be verified                   |
 | `passkey_not_recognized`      | 400  | Unknown or removed passkey                                    |

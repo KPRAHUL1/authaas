@@ -41,11 +41,13 @@ const expired = () =>
  * already-routed /interaction/<x>/api prefix). The portal cannot run WebAuthn for our RP ID,
  * so it creates a ceremony server-side and sends the browser to /account/verify/<id>:
  *
- * 1. `verify` asserts one of *that user's* passkeys with user verification and records a
- *    step-up for the portal session that created the ceremony. A leaked ceremony id is
- *    useless without the user's passkey.
+ * 1. `verify` asserts one of *that user's* passkeys with user verification. The step-up is
+ *    not granted here: the browser goes back to the portal with a one-time code that only
+ *    the portal session that created the ceremony can redeem. A ceremony link relayed to
+ *    the user (who unlocks their passkey for it) therefore unlocks nothing for the relayer.
  * 2. For `add_passkey`, the same response carries the registration challenge, so only the
  *    browser that just verified can enroll the new passkey.
+ * The verify page shows when, from where and with which browser the ceremony was requested.
  */
 @Controller('interaction/account/api')
 export class AccountController {
@@ -61,8 +63,8 @@ export class AccountController {
 
   @Get('ceremonies/:id')
   async ceremony(@Param('id') id: string) {
-    const { purpose } = await this.load(id);
-    return { purpose };
+    const { purpose, requestedAt, ip, userAgent } = await this.load(id);
+    return { purpose, requestedAt: new Date(requestedAt), ip, userAgent };
   }
 
   @Post('ceremonies/:id/options')
@@ -100,7 +102,6 @@ export class AccountController {
       });
       throw err;
     }
-    await this.stepUp.record(c.userId, c.sessionId);
     await this.audit.record({
       action: 'auth.step_up',
       outcome: 'SUCCESS',
@@ -111,8 +112,8 @@ export class AccountController {
     await this.recovery.cancelPending(c.userId, 'passkey');
 
     if (c.purpose === 'verify') {
-      await this.stepUp.endCeremony(id);
-      return { redirectTo: this.returnTo() };
+      if (!(await this.stepUp.endCeremony(id))) throw expired();
+      return { redirectTo: await this.returnTo(c) };
     }
     await this.stepUp.markVerified(id, c);
     const user = await this.users.getActive(c.userId);
@@ -131,7 +132,6 @@ export class AccountController {
     await this.limit(req);
     const c = await this.load(id);
     if (c.purpose !== 'add_passkey' || !c.verified) throw expired();
-    await this.stepUp.require(c.userId, c.sessionId);
     const { credential } = parse(credentialBody, body);
     const newCredential = await this.passkeys.verifyRegistration(
       `ceremony:${id}`,
@@ -151,7 +151,7 @@ export class AccountController {
       c.userId,
       `A new passkey (“${passkey.label}”) was added to your account.`,
     );
-    return { redirectTo: this.returnTo() };
+    return { redirectTo: await this.returnTo(c) };
   }
 
   /** The "this wasn't me" link sent to every contact when email/phone recovery starts. */
@@ -205,7 +205,9 @@ export class AccountController {
     });
   }
 
-  private returnTo() {
-    return `${this.env.PORTAL_ORIGIN}/account`;
+  /** Back to the portal (configured origin only) with the code for the requesting session. */
+  private async returnTo(c: Ceremony) {
+    const code = await this.stepUp.issueCode(c);
+    return `${this.env.PORTAL_ORIGIN}/account/step-up/done?code=${encodeURIComponent(code)}`;
   }
 }

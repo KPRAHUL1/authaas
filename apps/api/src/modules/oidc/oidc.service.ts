@@ -3,6 +3,7 @@ import Provider, { errors, type Configuration, type KoaContextWithOIDC } from 'o
 import { ENV, type Env } from '../../config/env.js';
 import { hmac, safeEqual, sha256 } from '../../common/crypto.js';
 import { PrismaService } from '../../infra/prisma.service.js';
+import { AccessRevocationService } from '../identity/index.js';
 import { SigningKeyService } from '../keys/index.js';
 import { EXTRA_CLIENT_METADATA, toClientMetadata } from './client-metadata.js';
 import { createPrismaAdapter } from './prisma-adapter.js';
@@ -35,6 +36,7 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
     @Inject(ENV) private readonly env: Env,
     private readonly prisma: PrismaService,
     private readonly keys: SigningKeyService,
+    private readonly revocation: AccessRevocationService,
   ) {}
 
   /** Pairwise `sub` for an organization: stable per (org, user), unlinkable across orgs. */
@@ -180,6 +182,15 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
     this.provider.on('server_error', (_ctx: KoaContextWithOIDC, err: Error) =>
       this.logger.error({ err }, 'OIDC server error'),
     );
+    // Signing out (RP-initiated logout, e.g. the portal's "Sign out") also ends the user's
+    // portal access tokens and step-ups, which are otherwise valid until they expire.
+    this.provider.on('end_session.success', (ctx: KoaContextWithOIDC) => {
+      const accountId = ctx.oidc.session?.accountId;
+      if (!accountId) return;
+      this.revocation
+        .revokeAll(accountId)
+        .catch((err: unknown) => this.logger.error({ err }, 'Token revocation on logout failed'));
+    });
 
     this.cleanupTimer = setInterval(() => void this.deleteExpired(), CLEANUP_INTERVAL_MS).unref();
   }

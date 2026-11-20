@@ -67,3 +67,10 @@ export const loginStore = {
   set: (t: object) => write('portal_login', t, 600),
   clear: () => clear('portal_login'),
 };
+
+/** Where to return after a step-up on the auth domain (see /account/step-up/done). */
+export const stepUpStore = {
+  get: () => read<{ returnTo: string }>('portal_stepup'),
+  set: (returnTo: string) => write('portal_stepup', { returnTo }, 600),
+  clear: () => clear('portal_stepup'),
+};

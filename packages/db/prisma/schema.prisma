@@ -114,13 +114,17 @@ model RecoveryRequest {
   createdAt       DateTime    @default(now())
   /// Recovery can be completed from this time on.
   availableAt     DateTime
+  /// 24 hours after availableAt: an unfinished request then needs a new request and wait.
+  expiresAt       DateTime
   completedAt     DateTime?
   cancelledAt     DateTime?
-  /// "user" (cancel link), "passkey" or "recovery_code" (used during the wait).
+  /// "user" (cancel link), "passkey", "recovery_code" (used during the wait) or "expired".
   cancelReason    String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  // At most one open request per user: a partial unique index created in raw SQL
+  // (migration 20261121090000_recovery_request_expiry), which Prisma cannot express.
   @@index([userId])
   @@map("recovery_requests")
 }

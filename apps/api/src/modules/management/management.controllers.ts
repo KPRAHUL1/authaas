@@ -15,9 +15,11 @@ import {
 import {
   createApplicationSchema,
   createOrganizationSchema,
+  ErrorCodes,
   otpCodeSchema,
   renamePasskeySchema,
   startContactVerificationSchema,
+  stepUpRedeemSchema,
   stepUpStartSchema,
   updateApplicationSchema,
 } from '@authaas/shared';
@@ -32,10 +34,16 @@ import { PrismaService } from '../../infra/prisma.service.js';
 import { RateLimiter } from '../../infra/rate-limiter.js';
 import { AuditService } from '../audit/index.js';
 import { ConsentService } from '../consent/index.js';
-import { OtpService, RecoveryService, StepUpService, UserService } from '../identity/index.js';
+import {
+  AccessRevocationService,
+  OtpService,
+  RecoveryService,
+  StepUpService,
+  UserService,
+} from '../identity/index.js';
 import { ApplicationService, toApplicationView } from './application.service.js';
 import { AccessTokenGuard, OrgMemberGuard } from './guards.js';
-import { RequireRole, RolesGuard } from './permissions.js';
+import { atLeast, RequireRole, RolesGuard } from './permissions.js';
 
 const userId = (req: Request) => req.auth!.userId;
 const tokenId = (req: Request) => req.auth!.tokenId;
@@ -70,6 +78,7 @@ export class MeController {
     private readonly otp: OtpService,
     private readonly stepUp: StepUpService,
     private readonly recovery: RecoveryService,
+    private readonly revocation: AccessRevocationService,
     private readonly limiter: RateLimiter,
     private readonly audit: AuditService,
     private readonly consents: ConsentService,
@@ -106,11 +115,14 @@ export class MeController {
     return { verifiedUntil: await this.stepUp.verifiedUntil(userId(req), tokenId(req)) };
   }
 
-  /** Starts a step-up (or add-a-passkey) ceremony; the portal redirects the browser to `url`. */
+  /**
+   * Starts a step-up (or add-a-passkey) ceremony; the portal redirects the browser to `url`.
+   * `context` is the portal's view of the browser (this request comes from the portal server).
+   */
   @Post('step-up')
   @HttpCode(201)
   async startStepUp(@Req() req: Request, @Body() body: unknown) {
-    const { purpose } = parse(stepUpStartSchema, body);
+    const { purpose, context } = parse(stepUpStartSchema, body);
     if (!tokenId(req)) throw AppError.unauthenticated();
     await this.limiter.consume({
       name: 'stepup:start',
@@ -122,8 +134,32 @@ export class MeController {
       userId: userId(req),
       sessionId: tokenId(req)!,
       purpose,
+      requestedAt: Date.now(),
+      ip: context?.ip,
+      userAgent: context?.userAgent,
     });
     return { url: `${this.env.AUTH_ORIGIN}/account/verify/${id}` };
+  }
+
+  /** The portal redeems the code a successful ceremony sent its browser back with. */
+  @Post('step-up/redeem')
+  @HttpCode(200)
+  async redeemStepUp(@Req() req: Request, @Body() body: unknown) {
+    const { code } = parse(stepUpRedeemSchema, body);
+    if (!(await this.stepUp.redeemCode(code, userId(req), tokenId(req) ?? ''))) {
+      await this.audit.record({
+        action: 'auth.step_up',
+        outcome: 'FAILURE',
+        actorUserId: userId(req),
+        metadata: { reason: 'redeem_mismatch' },
+        meta: requestMeta(req),
+      });
+      throw new AppError(
+        ErrorCodes.INTERACTION_EXPIRED,
+        'This verification expired or was started from another browser. Please try again.',
+      );
+    }
+    return { verifiedUntil: await this.stepUp.verifiedUntil(userId(req), tokenId(req)) };
   }
 
   @Get('passkeys')
@@ -318,6 +354,8 @@ export class MeController {
       this.prisma.oidcPayload.deleteMany({ where: { grantId: { in: grantIds } } }),
       this.prisma.oidcPayload.delete({ where: { id_type: { id, type: 'Session' } } }),
     ]);
+    // Portal tokens do not name their session: end all but the one making this change.
+    await this.revocation.revokeAll(userId(req), tokenId(req));
     await this.audit.record({
       action: 'session.revoked',
       outcome: 'SUCCESS',
@@ -384,6 +422,7 @@ export class OrganizationsController {
     return rows;
   }
 
+  /** End-user IP addresses are personal data: only admins and owners see them. */
   @Get(':orgId/audit-events')
   @UseGuards(OrgMemberGuard)
   async auditEvents(@Req() req: Request, @Query('before') before?: string) {
@@ -402,7 +441,7 @@ export class OrganizationsController {
         outcome: true,
         targetType: true,
         targetId: true,
-        ip: true,
+        ip: atLeast(req.membership!.role, 'ADMIN'),
       },
     });
   }
@@ -415,6 +454,7 @@ export class OrganizationsController {
 export class ApplicationsController {
   constructor(
     private readonly apps: ApplicationService,
+    private readonly stepUp: StepUpService,
     private readonly audit: AuditService,
   ) {}
 
@@ -439,10 +479,21 @@ export class ApplicationsController {
     return toApplicationView(await this.apps.get(orgId(req), id));
   }
 
+  /** Changing where codes and logouts are sent needs a fresh passkey check (step-up). */
   @RequireRole('ADMIN')
   @Patch(':id')
   async update(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
-    const app = await this.apps.update(orgId(req), id, parse(updateApplicationSchema, body));
+    const input = parse(updateApplicationSchema, body);
+    const current = await this.apps.get(orgId(req), id);
+    const changes = (next: string[] | undefined, prev: string[]) =>
+      next !== undefined && JSON.stringify(next) !== JSON.stringify(prev);
+    if (
+      changes(input.redirectUris, current.redirectUris) ||
+      changes(input.postLogoutRedirectUris, current.postLogoutRedirectUris)
+    ) {
+      await this.stepUp.require(userId(req), tokenId(req));
+    }
+    const app = await this.apps.update(orgId(req), id, input);
     await this.record(req, 'application.updated', app.id);
     return toApplicationView(app);
   }
@@ -451,6 +502,8 @@ export class ApplicationsController {
   @Post(':id/rotate-secret')
   @HttpCode(200)
   async rotateSecret(@Req() req: Request, @Param('id') id: string) {
+    await this.apps.get(orgId(req), id); // not found before asking for a passkey check
+    await this.stepUp.require(userId(req), tokenId(req));
     const { app, clientSecret } = await this.apps.rotateSecret(orgId(req), id);
     await this.record(req, 'application.secret_rotated', app.id);
     return { ...toApplicationView(app), clientSecret };

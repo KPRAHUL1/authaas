@@ -118,8 +118,14 @@ test('an owner invites a teammate, who joins as a read-only member', async ({ br
     bob.getByRole('alert').filter({ hasText: 'invalid, expired or already used' }),
   ).toBeVisible();
 
-  // Owner sees Bob as a member and can promote him.
+  // Owner sees Bob as a member and can promote him after a fresh passkey check (step-up):
+  // the auth domain verifies the passkey and sends the browser back to the members page.
   await ownerPage.reload();
+  await ownerPage.getByRole('button', { name: 'Confirm it’s you' }).click();
+  await expect(ownerPage.getByText(/^Requested .+\. If you did not just ask/)).toBeVisible();
+  await ownerPage.getByRole('button', { name: 'Verify with a passkey' }).click();
+  await expect(ownerPage.getByText(/^Verified until/)).toBeVisible();
+  expect(new URL(ownerPage.url()).pathname).toMatch(/^\/orgs\/[\w-]+\/members$/);
   const row = ownerPage.getByRole('row', { name: /Bob Builder/ });
   await row.getByLabel('Role for Bob Builder').selectOption('ADMIN');
   await expect(row.getByLabel('Role for Bob Builder')).toHaveValue('ADMIN');

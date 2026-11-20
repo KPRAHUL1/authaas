@@ -38,7 +38,8 @@ the likely first candidates).
 | OIDC sessions, grants, codes, refresh tokens | PostgreSQL | Restarts and deploys must not log users out          |
 | Recovery codes (hashed), recovery requests   | PostgreSQL | Durable: codes are long-lived, waits last 24 hours   |
 | WebAuthn challenges, OTPs, rate limits       | Redis      | Short-lived, atomic `GETDEL` / `INCR`                |
-| Step-up timestamps, account ceremonies       | Redis      | 5-minute lifetime, server-side only                  |
+| Step-up timestamps, ceremonies and codes     | Redis      | 5-minute lifetime, server-side only                  |
+| Portal access-token revocation watermarks    | Redis      | Outlive the 15-minute tokens they revoke             |
 | Signing keys                                 | PostgreSQL | Encrypted under KMS; rotation keeps old keys in JWKS |
 | Audit events                                 | PostgreSQL | Append-only, enforced by a database trigger          |
 

@@ -85,6 +85,8 @@ export class UserService {
   /** Revokes a passkey. Refuses to remove the last one, which would lock the user out. */
   async revokePasskey(userId: string, passkeyId: string) {
     return this.prisma.$transaction(async (tx) => {
+      // Locks the user row so concurrent removals count passkeys one after another.
+      await tx.$executeRaw`SELECT 1 FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
       const active = await tx.passkeyCredential.findMany({
         where: { userId, revokedAt: null },
         select: { id: true },

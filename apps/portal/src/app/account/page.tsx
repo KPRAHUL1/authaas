@@ -28,7 +28,12 @@ import { ui } from '@/lib/ui';
 
 const when = (d: string | null) => (d ? new Date(d).toLocaleString() : '—');
 
-export default async function AccountPage() {
+export default async function AccountPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ step_up?: string }>;
+}) {
+  const { step_up } = await searchParams;
   const [passkeys, contacts, sessions, connected, stepUp, codes] = await Promise.all([
     api<Passkey[]>('/v1/me/passkeys'),
     api<Contact[]>('/v1/me/contacts'),
@@ -43,13 +48,20 @@ export default async function AccountPage() {
       <h1 className={ui.h1}>Your account</h1>
       <p className={ui.muted}>One Authora identity signs you in to every app that uses Authora.</p>
 
+      {step_up === 'failed' && (
+        <p className={ui.warning} role="alert">
+          That passkey check expired or was not started from this browser, so nothing was unlocked.
+          If you did not start it yourself, someone may have sent you the link.
+        </p>
+      )}
+
       {stepUp.verifiedUntil ? (
         <p className={ui.success} role="status">
           Verified. You can change passkeys and recovery methods until{' '}
           {new Date(stepUp.verifiedUntil).toLocaleTimeString()}.
         </p>
       ) : (
-        <form action={startStepUp.bind(null, 'verify')} className={ui.cardInline}>
+        <form action={startStepUp.bind(null, 'verify', '/account')} className={ui.cardInline}>
           <p className={ui.p}>
             Removing passkeys and changing recovery methods needs a fresh check with your passkey.
           </p>
@@ -93,7 +105,7 @@ export default async function AccountPage() {
             ))}
           </tbody>
         </table>
-        <form action={startStepUp.bind(null, 'add_passkey')}>
+        <form action={startStepUp.bind(null, 'add_passkey', '/account')}>
           <button className={ui.secondary} type="submit">
             Add a passkey
           </button>

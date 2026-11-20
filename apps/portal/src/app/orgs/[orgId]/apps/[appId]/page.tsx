@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { deleteApplication, rotateSecret, updateApplication } from '@/app/actions';
 import { ApplicationSettingsForm, ConfirmButton, RotateSecretButton } from '@/components/forms';
+import { StepUpNotice } from '@/components/step-up';
 import { api, type Application, type Organization } from '@/lib/api';
 import { env } from '@/lib/env';
 import { ui } from '@/lib/ui';
@@ -30,6 +31,13 @@ export default async function ApplicationPage({
         /
       </p>
       <h1 className={ui.h1}>{app.name}</h1>
+
+      {canManage && (
+        <StepUpNotice returnTo={`/orgs/${orgId}/apps/${appId}`}>
+          Rotating the client secret and changing redirect or logout URIs needs a fresh check with
+          your passkey.
+        </StepUpNotice>
+      )}
 
       <section className={ui.cardStack}>
         <h2 className={ui.h2}>Integration</h2>

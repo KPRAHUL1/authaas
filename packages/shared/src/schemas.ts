@@ -63,8 +63,18 @@ export const recoveryCodeSchema = z.object({
 
 export const renamePasskeySchema = z.object({ label: z.string().trim().min(1).max(64) });
 
-/** `verify` proves presence for sensitive account changes; `add_passkey` also enrolls one. */
-export const stepUpStartSchema = z.object({ purpose: z.enum(['verify', 'add_passkey']) });
+/**
+ * `verify` proves presence for sensitive changes; `add_passkey` also enrolls one. `context`
+ * is the browser the portal is serving, shown on the verify page.
+ */
+export const stepUpStartSchema = z.object({
+  purpose: z.enum(['verify', 'add_passkey']),
+  context: z
+    .object({ ip: z.string().max(64).optional(), userAgent: z.string().max(512).optional() })
+    .optional(),
+});
+
+export const stepUpRedeemSchema = z.object({ code: z.string().min(20).max(100) });
 
 export const signupStartSchema = z.object({
   displayName: z.string().trim().min(1).max(64).optional(),

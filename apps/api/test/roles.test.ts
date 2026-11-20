@@ -26,7 +26,11 @@ describe('organization roles and invitations', () => {
       ids[role] = u.id;
       await t.prisma.membership.create({ data: { organizationId: orgId, userId: u.id, role } });
     }
-    for (const [k, id] of Object.entries(ids)) tokens[k] = await t.token(id);
+    for (const [k, id] of Object.entries(ids)) {
+      tokens[k] = await t.token(id);
+      // Privileged team and application changes need step-up; it has its own tests below.
+      await t.stepUp(tokens[k]);
+    }
     for (const m of await t.prisma.membership.findMany({ where: { organizationId: orgId } })) {
       memberships[m.userId === ids.owner ? 'owner' : m.role] = m.id;
     }
@@ -74,6 +78,55 @@ describe('organization roles and invitations', () => {
       const app = await t.prisma.application.findUniqueOrThrow({ where: { id: appId } });
       expect(app.name).toBe('acme-web');
       expect(await t.prisma.membership.count({ where: { organizationId: orgId } })).toBe(3);
+    });
+  });
+
+  describe('members', () => {
+    it('see the audit log without end-user IP addresses; admins and owners see them', async () => {
+      await as('ADMIN').post(org('/applications'), newApp).expect(201);
+      const member = (await as('MEMBER').get(org('/audit-events')).expect(200)).body;
+      expect(member.length).toBeGreaterThan(0);
+      for (const e of member) expect(e).not.toHaveProperty('ip');
+      for (const who of ['ADMIN', 'owner']) {
+        const events = (await as(who).get(org('/audit-events')).expect(200)).body;
+        expect(events[0].ip, who).toMatch(/127\.0\.0\.1/);
+      }
+    });
+  });
+
+  describe('step-up', () => {
+    it('is required to grant admin or owner rights, rotate secrets or change redirect URIs', async () => {
+      const fresh = await t.token(ids.owner!);
+      const send = (method: 'post' | 'patch', p: string, b: object = {}) =>
+        t.http()[method](org(p)).auth(fresh, { type: 'bearer' }).send(b);
+      for (const res of [
+        await send('post', '/invitations', { email: 'a@example.com', role: 'ADMIN' }),
+        await send('post', '/invitations', { email: 'o@example.com', role: 'OWNER' }),
+        await send('patch', `/members/${memberships.MEMBER}`, { role: 'ADMIN' }),
+        await send('patch', `/members/${memberships.ADMIN}`, { role: 'MEMBER' }),
+        await send('post', `/applications/${appId}/rotate-secret`),
+        await send('patch', `/applications/${appId}`, {
+          redirectUris: ['https://evil.example/cb'],
+        }),
+        await send('patch', `/applications/${appId}`, {
+          postLogoutRedirectUris: ['https://evil.example/out'],
+        }),
+      ]) {
+        expect(res.status).toBe(403);
+        expect(res.body.error.code).toBe('step_up_required');
+      }
+      const app = await t.prisma.application.findUniqueOrThrow({ where: { id: appId } });
+      expect(app.redirectUris).toEqual(['https://acme.example/cb']);
+      expect(app.postLogoutRedirectUris).toEqual([]);
+      expect(await t.prisma.invitation.count()).toBe(0);
+
+      // Everything else works without it.
+      await send('post', '/invitations', { email: 'm@example.com', role: 'MEMBER' }).expect(201);
+      await send('patch', `/applications/${appId}`, {
+        name: 'Renamed',
+        redirectUris: ['https://acme.example/cb'],
+        postLogoutRedirectUris: [],
+      }).expect(200);
     });
   });
 

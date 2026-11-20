@@ -12,10 +12,22 @@ export interface Limit {
   windowSeconds: number;
 }
 
+const limited = () =>
+  new AppError(
+    ErrorCodes.RATE_LIMITED,
+    'Too many attempts. Please wait and try again.',
+    HttpStatus.TOO_MANY_REQUESTS,
+  );
+
 /** Fixed-window limiter shared by every API instance through Redis. */
 @Injectable()
 export class RateLimiter {
   constructor(private readonly redis: RedisService) {}
+
+  /** Rejects once `limit` was consumed `max` times, without counting this call. */
+  async assertBelow(limit: Limit): Promise<void> {
+    if (Number(await this.redis.get(`rl:${limit.name}:${limit.key}`)) >= limit.max) throw limited();
+  }
 
   async consume(...limits: Limit[]): Promise<void> {
     for (const limit of limits) {
@@ -25,13 +37,7 @@ export class RateLimiter {
         .incr(key)
         .expire(key, limit.windowSeconds, 'NX')
         .exec()) as [[null, number], [null, number]];
-      if (count > limit.max) {
-        throw new AppError(
-          ErrorCodes.RATE_LIMITED,
-          'Too many attempts. Please wait and try again.',
-          HttpStatus.TOO_MANY_REQUESTS,
-        );
-      }
+      if (count > limit.max) throw limited();
     }
   }
 }

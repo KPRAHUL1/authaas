@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Logger, Param, Post, Req, Res } from '@nestjs/common';
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server';
 import {
   ErrorCodes,
@@ -17,12 +17,19 @@ import { RateLimiter } from '../../infra/rate-limiter.js';
 import { RedisService } from '../../infra/redis.service.js';
 import { AuditService } from '../audit/index.js';
 import { ConsentService, SCOPE_DESCRIPTIONS, type ConsentPrompt } from '../consent/index.js';
-import { OtpService, PasskeyService, RecoveryService, UserService } from '../identity/index.js';
+import {
+  OtpService,
+  PasskeyService,
+  RecoveryService,
+  UserService,
+  type OtpTarget,
+} from '../identity/index.js';
 import { OidcService } from '../oidc/index.js';
 import { credentialBody } from './credential.js';
 
 const STATE_TTL_SECONDS = 600;
 const MINUTE = 60;
+const DAY = 24 * 60 * MINUTE;
 
 interface SignupState {
   userHandle: string;
@@ -47,6 +54,8 @@ const expired = () =>
  */
 @Controller('interaction/:uid/api')
 export class InteractionController {
+  private readonly logger = new Logger(InteractionController.name);
+
   constructor(
     private readonly oidc: OidcService,
     private readonly passkeys: PasskeyService,
@@ -283,7 +292,11 @@ export class InteractionController {
 
   // ─── Account recovery ─────────────────────────────────────────────────────
 
-  /** Always answers 202 so the response never reveals whether an address is registered. */
+  /**
+   * Always answers 202 after the same work, so neither the status nor the timing reveals
+   * whether an address is registered: delivery runs in the background and its errors are
+   * only logged.
+   */
   @Post('recovery/start')
   @HttpCode(202)
   async recoveryStart(
@@ -306,7 +319,13 @@ export class InteractionController {
       actorUserId: userId,
       meta: requestMeta(req),
     });
-    if (userId) await this.otp.send(`recovery:${uid}`, { ...target, userId }, 'account recovery');
+    // Remembered either way: the daily cap on wrong codes applies per address (recoveryVerify).
+    await this.redis.set(`ix:recovery:target:${uid}`, target.value, 'EX', STATE_TTL_SECONDS);
+    if (userId) {
+      void this.otp
+        .send(`recovery:${uid}`, { ...target, userId }, 'account recovery')
+        .catch((err: unknown) => this.logger.error({ err }, 'Recovery code delivery failed'));
+    }
     return { sent: true };
   }
 
@@ -331,7 +350,22 @@ export class InteractionController {
       max: 20,
       windowSeconds: 10 * MINUTE,
     });
-    const target = await this.otp.verify(`recovery:${uid}`, code);
+    // Across interactions and IPs, at most 20 wrong codes per recovery address a day.
+    const address = await this.redis.get(`ix:recovery:target:${uid}`);
+    const failures = address && {
+      name: 'recovery:verify:failed',
+      key: address,
+      max: 20,
+      windowSeconds: DAY,
+    };
+    if (failures) await this.limiter.assertBelow(failures);
+    let target: OtpTarget;
+    try {
+      target = await this.otp.verify(`recovery:${uid}`, code);
+    } catch (err) {
+      if (failures) await this.limiter.consume(failures);
+      throw err;
+    }
     const user = await this.users.getActive(target.userId!);
     const state = await this.recovery.request(user.id, target.type);
     if (state.status === 'pending') {

@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from '@authaas/db';
-import type { Adapter, AdapterPayload } from 'oidc-provider';
+import { errors, type Adapter, type AdapterPayload } from 'oidc-provider';
 
 export type ClientLoader = (clientId: string) => Promise<AdapterPayload | undefined>;
 
@@ -46,11 +46,27 @@ export function createPrismaAdapter(prisma: PrismaClient, loadClient: ClientLoad
       );
     }
 
+    /**
+     * The provider checks `consumed` on find and then calls consume, so two concurrent uses
+     * of one code or refresh token could both pass. Only the first conditional update wins;
+     * the loser is handled like detected reuse: the grant is revoked and it gets invalid_grant.
+     */
     async consume(id: string) {
-      await prisma.oidcPayload.updateMany({
-        where: { id, type: this.type },
+      const { count } = await prisma.oidcPayload.updateMany({
+        where: { id, type: this.type, consumedAt: null },
         data: { consumedAt: new Date() },
       });
+      if (count === 1) return;
+      const row = await prisma.oidcPayload.findUnique({
+        where: { id_type: { id, type: this.type } },
+        select: { grantId: true },
+      });
+      if (row?.grantId) {
+        await prisma.oidcPayload.deleteMany({
+          where: { OR: [{ grantId: row.grantId }, { id: row.grantId, type: 'Grant' }] },
+        });
+      }
+      throw new errors.InvalidGrant('grant already used');
     }
 
     async destroy(id: string) {

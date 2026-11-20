@@ -5,6 +5,7 @@ import { createLocalJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import { ENV, type Env } from '../../config/env.js';
 import { AppError } from '../../common/errors.js';
 import { PrismaService } from '../../infra/prisma.service.js';
+import { AccessRevocationService } from '../identity/index.js';
 import { SigningKeyService } from '../keys/index.js';
 
 const JWKS_REFRESH_MS = 5 * 60 * 1000;
@@ -23,6 +24,7 @@ declare global {
 /**
  * Validates management-API access tokens: RS256 JWTs issued by our own OIDC provider to the
  * first-party portal, audience = MANAGEMENT_API_AUDIENCE, scope includes `management`.
+ * Tokens issued before the user's revocation watermark (sign-out, recovery) are rejected.
  */
 @Injectable()
 export class AccessTokenGuard implements CanActivate {
@@ -32,6 +34,7 @@ export class AccessTokenGuard implements CanActivate {
     @Inject(ENV) private readonly env: Env,
     private readonly keys: SigningKeyService,
     private readonly prisma: PrismaService,
+    private readonly revocation: AccessRevocationService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -50,6 +53,8 @@ export class AccessTokenGuard implements CanActivate {
       .catch(() => null);
     const scopes = typeof payload?.scope === 'string' ? payload.scope.split(' ') : [];
     if (!payload?.sub || !scopes.includes('management')) throw AppError.unauthenticated();
+    if (await this.revocation.isRevoked(payload.sub, payload.iat, payload.jti))
+      throw AppError.unauthenticated();
 
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },

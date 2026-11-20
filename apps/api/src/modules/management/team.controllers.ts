@@ -16,6 +16,7 @@ import { requestMeta } from '../../common/request-meta.js';
 import { parse } from '../../common/validation.js';
 import { RateLimiter } from '../../infra/rate-limiter.js';
 import { AuditService } from '../audit/index.js';
+import { StepUpService } from '../identity/index.js';
 import { AccessTokenGuard, OrgMemberGuard } from './guards.js';
 import { RequireRole, RolesGuard } from './permissions.js';
 import { TeamService, type Actor } from './team.service.js';
@@ -23,12 +24,16 @@ import { TeamService, type Actor } from './team.service.js';
 const actor = (req: Request): Actor => ({ userId: req.auth!.userId, role: req.membership!.role });
 const orgId = (req: Request) => req.membership!.organizationId;
 
-/** Members and invitations of one organization. */
+/**
+ * Members and invitations of one organization. Granting admin or owner rights (inviting with
+ * those roles, changing any role) needs a fresh passkey check (step-up).
+ */
 @Controller('v1/organizations/:orgId')
 @UseGuards(AccessTokenGuard, OrgMemberGuard, RolesGuard)
 export class TeamController {
   constructor(
     private readonly team: TeamService,
+    private readonly stepUp: StepUpService,
     private readonly audit: AuditService,
     private readonly limiter: RateLimiter,
   ) {}
@@ -42,6 +47,7 @@ export class TeamController {
   @RequireRole('ADMIN')
   async changeRole(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
     const { role } = parse(changeRoleSchema, body);
+    await this.stepUp.require(req.auth!.userId, req.auth!.tokenId);
     const m = await this.team.changeRole(orgId(req), actor(req), id, role);
     await this.record(req, 'member.role_changed', 'membership', id, { role });
     return { id: m.id, role: m.role };
@@ -65,6 +71,7 @@ export class TeamController {
   @RequireRole('ADMIN')
   async invite(@Req() req: Request, @Body() body: unknown) {
     const { email, role } = parse(inviteMemberSchema, body);
+    if (role !== 'MEMBER') await this.stepUp.require(req.auth!.userId, req.auth!.tokenId);
     await this.limiter.consume({ name: 'invite', key: orgId(req), max: 50, windowSeconds: 3600 });
     const inv = await this.team.invite(orgId(req), actor(req), email, role);
     await this.record(req, 'invitation.created', 'invitation', inv.id, { role });

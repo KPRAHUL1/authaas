@@ -2,8 +2,11 @@
 
 import { createApplicationSchema, updateApplicationSchema } from '@authaas/shared';
 import { revalidatePath } from 'next/cache';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { api, ApiError, type Application } from '@/lib/api';
+import { safeReturnTo } from '@/lib/return-to';
+import { stepUpStore } from '@/lib/session';
 
 export interface ActionState {
   error?: string;
@@ -114,13 +117,23 @@ export async function deleteApplication(orgId: string, appId: string) {
 
 /**
  * Step-up and adding a passkey need WebAuthn on the auth domain: the API creates a short-lived
- * ceremony for this session and the browser goes there, then comes back to /account.
+ * ceremony for this session and the browser goes there, then comes back with a one-time code
+ * (/account/step-up/done) and on to `returnTo`. The verify page shows this browser's IP and
+ * user agent, so the API is told what the portal sees (the closest proxy's X-Forwarded-For).
  */
-export async function startStepUp(purpose: 'verify' | 'add_passkey') {
+export async function startStepUp(purpose: 'verify' | 'add_passkey', returnTo: string) {
+  const h = await headers();
   const { url } = await api<{ url: string }>('/v1/me/step-up', {
     method: 'POST',
-    body: { purpose },
+    body: {
+      purpose,
+      context: {
+        ip: h.get('x-forwarded-for')?.split(',').at(-1)?.trim().slice(0, 64) || undefined,
+        userAgent: h.get('user-agent')?.slice(0, 512) || undefined,
+      },
+    },
   });
+  await stepUpStore.set(safeReturnTo(returnTo));
   redirect(url);
 }
 

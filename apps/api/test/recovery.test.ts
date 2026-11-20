@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NotificationService } from '../src/modules/notifications/index.js';
 import { createTestApp, softAuthenticator, type TestApp } from './helpers.js';
 
 const HOST = 'localhost:3001';
@@ -63,9 +64,19 @@ describe('account recovery', () => {
   }
   type Login = Awaited<ReturnType<typeof hostedLogin>>;
 
-  async function verifyEmail(login: Login) {
+  /** Delivery runs in the background, so the code arrives after the 202. */
+  async function startEmail(login: Login) {
+    const before = t.sent.length;
     await login.post('/recovery/start', { type: 'EMAIL', value: 'rita@example.com' }).expect(202);
-    const code = t.sent.findLast((m) => m.text.includes('code is'))!.text.match(/\b(\d{6})\b/)![1];
+    return vi.waitFor(() => {
+      const sent = t.sent.slice(before).find((m) => m.text.includes('code is'));
+      if (!sent) throw new Error('code not delivered yet');
+      return sent.text.match(/\b(\d{6})\b/)![1]!;
+    });
+  }
+
+  async function verifyEmail(login: Login) {
+    const code = await startEmail(login);
     return login.post('/recovery/verify', { code });
   }
 
@@ -213,6 +224,112 @@ describe('account recovery', () => {
       expect(req!.cancelReason).toBe('user');
       expect(await t.prisma.auditEvent.count({ where: { action: 'recovery.cancelled' } })).toBe(1);
     });
+
+    it('expires 24 hours after the wait; a new request and wait are needed', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+      const first = await verifyEmail(await hostedLogin());
+      vi.setSystemTime(Date.now() + 2 * DAY + 60_000);
+      const alerts = () => t.sent.filter((m) => m.text.includes('recover your Authora account'));
+      expect(alerts()).toHaveLength(1);
+
+      const later = await verifyEmail(await hostedLogin());
+      expect(later.body.status).toBe('pending');
+      expect(new Date(later.body.availableAt).getTime()).toBeGreaterThan(
+        new Date(first.body.availableAt).getTime() + DAY,
+      );
+      expect(alerts()).toHaveLength(2);
+      const rows = await t.prisma.recoveryRequest.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(rows.map((r) => r.cancelReason)).toEqual(['expired', null]);
+      expect(rows[0]!.expiresAt.getTime() - rows[0]!.availableAt.getTime()).toBe(DAY);
+    });
+
+    it('a ready request cannot be completed once it has expired', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+      await verifyEmail(await hostedLogin());
+      vi.setSystemTime(Date.now() + 2 * DAY - 60_000);
+      const login = await hostedLogin();
+      const ready = await verifyEmail(login);
+      expect(ready.body.status).toBe('ready');
+      vi.setSystemTime(Date.now() + 2 * 60_000);
+      const res = await enroll(login, ready.body.options.challenge);
+      expect(res.body.error.code).toBe('interaction_expired');
+      expect(await t.prisma.passkeyCredential.count({ where: { userId } })).toBe(1);
+    });
+
+    it('a user has at most one open request, even with concurrent verifications', async () => {
+      const [a, b] = [await hostedLogin(), await hostedLogin()];
+      const codes = [await startEmail(a), await startEmail(b)];
+      const results = await Promise.all([
+        a.post('/recovery/verify', { code: codes[0] }),
+        b.post('/recovery/verify', { code: codes[1] }),
+      ]);
+      expect(results.map((r) => r.status)).toEqual([200, 200]);
+      expect(results[0]!.body).toEqual(results[1]!.body);
+      expect(await requests()).toHaveLength(1);
+      expect(t.sent.filter((m) => m.text.includes('recover your Authora account'))).toHaveLength(1);
+
+      // Enforced by the database, not only by the service.
+      const [open] = await requests();
+      await expect(
+        t.prisma.recoveryRequest.create({
+          data: {
+            userId,
+            channel: 'EMAIL',
+            cancelTokenHash: 'second',
+            availableAt: open!.availableAt,
+            expiresAt: open!.expiresAt,
+          },
+        }),
+      ).rejects.toThrow(/Unique constraint/);
+    });
+
+    it('caps wrong codes at 20 a day per address, across sign-in attempts and IPs', async () => {
+      const first = await hostedLogin();
+      await startEmail(first);
+      for (let i = 0; i < 20; i++) {
+        const res = await first.post('/recovery/verify', { code: '000000' });
+        expect(res.body.error.code).toBe('otp_invalid');
+      }
+      // The per-IP limit is separate; pretend the next attempt comes from elsewhere.
+      for (const key of await t.redis.keys('rl:otp:verify:*')) await t.redis.del(key);
+
+      const second = await hostedLogin();
+      const res = await second.post('/recovery/verify', { code: await startEmail(second) });
+      expect(res.status).toBe(429);
+      expect(res.body.error.code).toBe('rate_limited');
+      expect(await requests()).toHaveLength(0);
+    });
+  });
+
+  describe('starting recovery', () => {
+    const start = (login: Login, value: string) =>
+      login.post('/recovery/start', { type: 'EMAIL', value });
+
+    it('answers the same, without waiting for delivery, whether or not the address exists', async () => {
+      const notifications = t.app.get(NotificationService);
+      // Delivery that never finishes, then delivery that fails.
+      const send = vi
+        .spyOn(notifications, 'send')
+        .mockImplementationOnce(() => new Promise(() => undefined))
+        .mockRejectedValueOnce(new Error('SMTP down'));
+      try {
+        const results = [
+          await start(await hostedLogin(), 'rita@example.com').timeout(3000),
+          await start(await hostedLogin(), 'rita@example.com'),
+          await start(await hostedLogin(), 'nobody@example.com'),
+        ];
+        for (const res of results) {
+          expect(res.status).toBe(202);
+          expect(res.body).toEqual({ sent: true });
+        }
+        expect(send).toHaveBeenCalledTimes(2);
+      } finally {
+        send.mockRestore();
+      }
+    });
   });
 
   it('completing recovery signs the user out everywhere else', async () => {
@@ -249,5 +366,35 @@ describe('account recovery', () => {
     });
     expect(audit.actorUserId).toBe(userId);
     expect(t.sent.some((m) => m.text.includes('signed out on every other device'))).toBe(true);
+  });
+
+  it('completing recovery ends earlier portal tokens, step-ups and ceremonies', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+    const [code] = await generateCodes();
+    const old = await t.token(userId);
+    await t.stepUp(old);
+    const ceremony = await t
+      .http()
+      .post('/v1/me/step-up')
+      .auth(old, { type: 'bearer' })
+      .send({ purpose: 'verify' })
+      .expect(201);
+    const ceremonyId = new URL(ceremony.body.url).pathname.split('/').pop()!;
+    vi.setSystemTime(Date.now() + 2000);
+
+    const login = await hostedLogin();
+    const used = await login.post('/recovery/code', { code }).expect(200);
+    await enroll(login, used.body.options.challenge).expect(200);
+
+    const me = (tok: string) => t.http().get('/v1/me').auth(tok, { type: 'bearer' });
+    expect((await me(old)).status).toBe(401);
+    expect(await t.redis.keys(`stepup:${userId}:*`)).toEqual([]);
+    const gone = await t
+      .http()
+      .get(`/interaction/account/api/ceremonies/${ceremonyId}`)
+      .set('host', HOST);
+    expect(gone.body.error.code).toBe('interaction_expired');
+    // The browser that recovered signs in to the portal right away, with a newer token.
+    await me(await t.token(userId)).expect(200);
   });
 });
