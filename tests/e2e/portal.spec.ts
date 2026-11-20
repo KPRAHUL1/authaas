@@ -204,7 +204,9 @@ test('an admin registers an API and runs Try sign-in for a web app', async ({ pa
   await expect(page.getByText(/^Verified until/)).toBeVisible();
   await page.getByRole('button', { name: 'Enable Try sign-in' }).click();
   await expect(page.getByRole('button', { name: 'Disable Try sign-in' })).toBeVisible();
-  await expect(page.getByLabel('Redirect URIs', { exact: true })).toHaveValue(/\/try\/callback$/m);
+  await expect(page.getByRole('textbox', { name: 'Redirect URIs', exact: true })).toHaveValue(
+    /\/try\/callback$/m,
+  );
 
   await page.getByRole('link', { name: 'Getting started' }).click();
   await page.getByRole('button', { name: 'Try sign-in' }).click();

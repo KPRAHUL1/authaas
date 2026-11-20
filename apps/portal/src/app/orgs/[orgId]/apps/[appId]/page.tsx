@@ -312,6 +312,14 @@ export default async function ApplicationPage({
           {canManage ? (
             <>
               <ApplicationSettingsForm
+                // Remount when the saved settings change (e.g. Try sign-in adds its callback), so
+                // the fields never show stale values that a Save would write back.
+                key={JSON.stringify([
+                  app.name,
+                  app.redirectUris,
+                  app.postLogoutRedirectUris,
+                  app.allowedOrigins,
+                ])}
                 action={updateApplication.bind(null, orgId, appId)}
                 defaults={{
                   name: app.name,
