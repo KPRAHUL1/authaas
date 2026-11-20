@@ -52,6 +52,20 @@ export type StartContactVerificationInput = z.infer<typeof startContactVerificat
 
 export const otpCodeSchema = z.object({ code: z.string().regex(/^\d{6}$/) });
 
+/** Recovery codes are shown as XXXX-XXXX-XXXX-XXXX; case, spaces and dashes are ignored. */
+export const recoveryCodeSchema = z.object({
+  code: z
+    .string()
+    .max(64)
+    .transform((v) => v.toUpperCase().replace(/[^0-9A-Z]/g, ''))
+    .pipe(z.string().length(16)),
+});
+
+export const renamePasskeySchema = z.object({ label: z.string().trim().min(1).max(64) });
+
+/** `verify` proves presence for sensitive account changes; `add_passkey` also enrolls one. */
+export const stepUpStartSchema = z.object({ purpose: z.enum(['verify', 'add_passkey']) });
+
 export const signupStartSchema = z.object({
   displayName: z.string().trim().min(1).max(64).optional(),
 });

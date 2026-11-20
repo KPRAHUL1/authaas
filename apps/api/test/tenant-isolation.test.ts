@@ -96,6 +96,7 @@ describe('tenant isolation', () => {
         expiresAt: new Date(Date.now() + 60_000),
       },
     });
+    await t.stepUp(mallory);
     await t
       .http()
       .delete(`/v1/me/passkeys/${passkey.id}`)

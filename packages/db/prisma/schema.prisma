@@ -36,6 +36,8 @@ model User {
   memberships   Membership[]
   organizations OrganizationUser[]
   consents      UserConsent[]
+  recoveryCodes RecoveryCode[]
+  recoveries    RecoveryRequest[]
 
   @@map("users")
 }
@@ -83,6 +85,44 @@ model VerifiedContact {
   @@unique([type, value])
   @@index([userId])
   @@map("verified_contacts")
+}
+
+/// One-time recovery code (a possession factor the user saved). Only the SHA-256 of the
+/// high-entropy code is stored; regenerating deletes the previous set.
+model RecoveryCode {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  codeHash  String    @unique
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("recovery_codes")
+}
+
+/// Email/phone recovery: proving a contact starts a waiting period instead of granting access.
+/// Pending while neither completedAt nor cancelledAt is set.
+model RecoveryRequest {
+  id              String      @id @default(uuid()) @db.Uuid
+  userId          String      @db.Uuid
+  /// The channel whose one-time code started the request.
+  channel         ContactType
+  /// SHA-256 of the "this wasn't me" token sent to every verified contact.
+  cancelTokenHash String      @unique
+  createdAt       DateTime    @default(now())
+  /// Recovery can be completed from this time on.
+  availableAt     DateTime
+  completedAt     DateTime?
+  cancelledAt     DateTime?
+  /// "user" (cancel link), "passkey" or "recovery_code" (used during the wait).
+  cancelReason    String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("recovery_requests")
 }
 
 // ─── Tenancy ─────────────────────────────────────────────────────────────────

@@ -309,3 +309,67 @@ export function AddContactForm({
     </form>
   );
 }
+
+export function RenamePasskeyForm({ action, label }: { action: FormAction; label: string }) {
+  const [state, formAction, pending] = useActionState(action, {});
+  return (
+    <form action={formAction} className={ui.inlineForm}>
+      <input
+        className={ui.input}
+        name="label"
+        defaultValue={label}
+        aria-label="Passkey name"
+        required
+        maxLength={64}
+      />
+      <button className={ui.secondary} type="submit" disabled={pending}>
+        Rename
+      </button>
+      {state.error && <span className={ui.error}>{state.error}</span>}
+    </form>
+  );
+}
+
+/** Generates a new set of recovery codes and shows them once. */
+export function RecoveryCodesButton({
+  action,
+  hasCodes,
+}: {
+  action: () => Promise<ActionState>;
+  hasCodes: boolean;
+}) {
+  const [state, setState] = useState<ActionState>({});
+  const [pending, start] = useTransition();
+  return (
+    <div className={ui.stack}>
+      <button
+        className={ui.secondary}
+        disabled={pending}
+        onClick={() => {
+          if (
+            !hasCodes ||
+            window.confirm('Generate new recovery codes? Your current codes stop working.')
+          ) {
+            start(async () => setState(await action()));
+          }
+        }}
+      >
+        {hasCodes ? 'Generate new recovery codes' : 'Generate recovery codes'}
+      </button>
+      {state.error && <p className={ui.error}>{state.error}</p>}
+      {state.codes && (
+        <div className={ui.notice} role="status">
+          <ul className="grid grid-cols-2 gap-x-6 gap-y-1 font-mono" id="recovery-codes">
+            {state.codes.map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
+          <p className={ui.p}>
+            <strong>Save these now</strong> somewhere safe, such as a password manager. Each code
+            signs you in once. They will not be shown again.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}

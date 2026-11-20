@@ -1,6 +1,13 @@
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto';
+import {
+  createHash,
+  generateKeyPairSync,
+  randomBytes,
+  randomUUID,
+  sign,
+  type KeyObject,
+} from 'node:crypto';
 import { importJWK, SignJWT, type JWK } from 'jose';
 import request from 'supertest';
 import { configureApp } from '../src/app.factory.js';
@@ -8,6 +15,7 @@ import { AppModule } from '../src/app.module.js';
 import { sha256 } from '../src/common/crypto.js';
 import { PrismaService } from '../src/infra/prisma.service.js';
 import { RedisService } from '../src/infra/redis.service.js';
+import { StepUpService } from '../src/modules/identity/index.js';
 import { SigningKeyService } from '../src/modules/keys/index.js';
 import { NotificationService } from '../src/modules/notifications/index.js';
 
@@ -88,9 +96,15 @@ export async function createTestApp() {
         .setIssuer(process.env.OIDC_ISSUER!)
         .setAudience(claims.aud ?? process.env.MANAGEMENT_API_AUDIENCE!)
         .setSubject(sub)
+        .setJti(randomUUID())
         .setIssuedAt()
         .setExpirationTime(claims.exp ?? '5m')
         .sign(await importJWK(jwk, 'RS256'));
+    },
+    /** Records a step-up for the portal session behind `token`, as a passkey ceremony would. */
+    async stepUp(token: string) {
+      const { sub, jti } = JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString());
+      await app.get(StepUpService).record(sub, jti);
     },
   };
 }
@@ -119,9 +133,47 @@ export function softAuthenticator() {
   const credentialId = b64u(randomBytes(16));
   let counter = 0;
 
+  const clientData = (type: string, challenge: string, origin = 'http://localhost:3001') =>
+    Buffer.from(JSON.stringify({ type, challenge, origin, crossOrigin: false }));
+
   return {
     credentialId,
     cosePublicKey: coseKey(publicKey),
+    /** Builds a registration response with `none` attestation (CBOR encoded by hand). */
+    register(challenge: string) {
+      const id = Buffer.from(credentialId, 'base64url');
+      const authData = Buffer.concat([
+        createHash('sha256').update('localhost').digest(),
+        Buffer.from([0x45]), // UP | UV | AT
+        Buffer.alloc(4),
+        Buffer.alloc(16), // AAGUID
+        Buffer.from([0, id.length]),
+        id,
+        coseKey(publicKey),
+      ]);
+      const text = (v: string) => Buffer.concat([Buffer.from([0x60 | v.length]), Buffer.from(v)]);
+      const attestationObject = Buffer.concat([
+        Buffer.from([0xa3]),
+        text('fmt'),
+        text('none'),
+        text('attStmt'),
+        Buffer.from([0xa0]),
+        text('authData'),
+        Buffer.from([0x58, authData.length]),
+        authData,
+      ]);
+      return {
+        id: credentialId,
+        rawId: credentialId,
+        type: 'public-key' as const,
+        response: {
+          clientDataJSON: b64u(clientData('webauthn.create', challenge)),
+          attestationObject: b64u(attestationObject),
+          transports: ['internal'],
+        },
+        clientExtensionResults: {},
+      };
+    },
     /** Builds an assertion; overrides let tests forge specific failures. */
     assert(
       challenge: string,

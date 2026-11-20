@@ -17,6 +17,8 @@ export const ErrorCodes = {
   ACCOUNT_DISABLED: 'account_disabled',
   LAST_PASSKEY: 'last_passkey',
   CONSENT_REQUIRED: 'consent_required',
+  STEP_UP_REQUIRED: 'step_up_required',
+  RECOVERY_CODE_INVALID: 'recovery_code_invalid',
   INTERNAL: 'internal_error',
 } as const;
 

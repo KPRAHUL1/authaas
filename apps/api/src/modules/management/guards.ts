@@ -13,7 +13,8 @@ declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
-      auth?: { userId: string };
+      /** `tokenId` (the access token `jti`) identifies the portal session for step-up. */
+      auth?: { userId: string; tokenId?: string };
       membership?: { organizationId: string; role: MemberRole };
     }
   }
@@ -56,7 +57,7 @@ export class AccessTokenGuard implements CanActivate {
     });
     if (user?.status !== 'ACTIVE') throw AppError.unauthenticated();
 
-    req.auth = { userId: payload.sub };
+    req.auth = { userId: payload.sub, tokenId: payload.jti };
     return true;
   }
 

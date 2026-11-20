@@ -110,11 +110,27 @@ export class PasskeyService {
     };
   }
 
-  /** Discoverable-credential (username-less) authentication options. */
-  async authenticationOptions(binding: string): Promise<PublicKeyCredentialRequestOptionsJSON> {
+  /**
+   * Discoverable-credential (username-less) authentication options, or, for a step-up of a
+   * known user, options limited to that user's passkeys.
+   */
+  async authenticationOptions(
+    binding: string,
+    userId?: string,
+  ): Promise<PublicKeyCredentialRequestOptionsJSON> {
+    const allowed = userId
+      ? await this.prisma.passkeyCredential.findMany({
+          where: { userId, revokedAt: null },
+          select: { credentialId: true, transports: true },
+        })
+      : [];
     const options = await generateAuthenticationOptions({
       rpID: this.env.WEBAUTHN_RP_ID,
       userVerification: 'required',
+      allowCredentials: allowed.map((c) => ({
+        id: c.credentialId,
+        transports: c.transports as AuthenticatorTransportFuture[],
+      })),
     });
     await this.redis.putJson(`webauthn:auth:${binding}`, options.challenge, CHALLENGE_TTL_SECONDS);
     return options;

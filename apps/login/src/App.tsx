@@ -16,7 +16,7 @@ type Redirect = { redirectTo: string };
 
 const uid = window.location.pathname.match(/^\/interaction\/([^/]+)/)?.[1];
 
-function message(err: unknown): string {
+export function message(err: unknown): string {
   if (err instanceof ApiError) return err.message;
   if (
     err instanceof WebAuthnError ||
@@ -430,7 +430,30 @@ function AddRecovery({ api, busy, error, run, go }: StepProps) {
   );
 }
 
+type RecoveryResult =
+  | { status: 'pending'; availableAt: string }
+  | { status: 'ready'; options: PublicKeyCredentialCreationOptionsJSON };
+
+/**
+ * Recovery code: immediate. Email/phone: the first confirmed code starts a 24-hour wait;
+ * confirming again after it ends lets the user continue. Either way the user must then
+ * create a new passkey before signing in.
+ */
 function Recover({ api, busy, error, run, go, onBack }: StepProps & { onBack: () => void }) {
+  const [mode, setMode] = useState<'contact' | 'code'>('contact');
+  const [code, setCode] = useState('');
+  const [pendingUntil, setPendingUntil] = useState<string>();
+  const [granted, setGranted] = useState(false);
+
+  const enroll = async (optionsJSON: PublicKeyCredentialCreationOptionsJSON) => {
+    setGranted(true);
+    const credential = await startRegistration({ optionsJSON });
+    go(await api.post<Redirect>('/recovery/passkey', { credential }));
+  };
+  const handle = async (r: RecoveryResult) => {
+    if (r.status === 'pending') setPendingUntil(r.availableAt);
+    else await enroll(r.options);
+  };
   const send = async (target: { type: 'EMAIL' | 'PHONE'; value: string }) => {
     let ok = false;
     await run(async () => {
@@ -439,29 +462,92 @@ function Recover({ api, busy, error, run, go, onBack }: StepProps & { onBack: ()
     })();
     return ok;
   };
-  const verify = (code: string) =>
-    void run(async () => {
-      const optionsJSON = await api.post<PublicKeyCredentialCreationOptionsJSON>(
-        '/recovery/verify',
-        { code },
-      );
-      const credential = await startRegistration({ optionsJSON });
-      go(await api.post<Redirect>('/recovery/passkey', { credential }));
-    })();
+  const verify = (otp: string) =>
+    void run(async () =>
+      handle(await api.post<RecoveryResult>('/recovery/verify', { code: otp })),
+    )();
+  const submitCode = (e: FormEvent) => {
+    e.preventDefault();
+    void run(async () => handle(await api.post<RecoveryResult>('/recovery/code', { code })))();
+  };
+  const retry = run(async () =>
+    enroll(await api.post<PublicKeyCredentialCreationOptionsJSON>('/recovery/options')),
+  );
+
+  if (pendingUntil) {
+    return (
+      <>
+        <p className={ui.text} role="status">
+          <strong>Recovery requested.</strong> To protect you, you can finish recovering your
+          account after <strong>{new Date(pendingUntil).toLocaleString()}</strong>. Come back then
+          and confirm a new code.
+        </p>
+        <p className={ui.hint}>
+          We told every email and phone on the account, so the owner can cancel if this wasn&rsquo;t
+          them. Signing in with a passkey or a recovery code also cancels it.
+        </p>
+        <button className={ui.secondary} onClick={onBack}>
+          Back to sign in
+        </button>
+      </>
+    );
+  }
+  if (granted) {
+    return (
+      <>
+        <p className={ui.text}>
+          You&rsquo;re verified. Create a new passkey on this device to finish. You will be signed
+          out everywhere else.
+        </p>
+        <button className={ui.primary} onClick={retry} disabled={busy} autoFocus>
+          Create a passkey
+        </button>
+        <ErrorText error={error} />
+      </>
+    );
+  }
   return (
     <>
-      <p className={ui.text}>
-        Enter a verified recovery email or phone. After you confirm the code, you will create a new
-        passkey.
-      </p>
-      <ContactForm
-        busy={busy}
-        error={error}
-        onSend={send}
-        onVerify={verify}
-        submitLabel="Verify and create passkey"
-      />
+      {mode === 'contact' ? (
+        <>
+          <p className={ui.text}>
+            Enter a verified recovery email or phone. For your security, recovery this way takes 24
+            hours.
+          </p>
+          <ContactForm
+            busy={busy}
+            error={error}
+            onSend={send}
+            onVerify={verify}
+            submitLabel="Verify"
+          />
+        </>
+      ) : (
+        <form className={ui.form} onSubmit={submitCode}>
+          <p className={ui.text}>Enter one of the recovery codes you saved. Each works once.</p>
+          <label className={ui.label}>
+            Recovery code
+            <input
+              className={ui.input}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              placeholder="XXXX-XXXX-XXXX-XXXX"
+              autoComplete="off"
+              spellCheck={false}
+              required
+              autoFocus
+            />
+          </label>
+          <button className={ui.primary} type="submit" disabled={busy || !code.trim()}>
+            Continue
+          </button>
+          <ErrorText error={error} />
+        </form>
+      )}
       <div className={ui.links}>
+        <button className={ui.link} onClick={() => setMode(mode === 'code' ? 'contact' : 'code')}>
+          {mode === 'code' ? 'Use email or phone instead' : 'Use a recovery code'}
+        </button>
         <button className={ui.link} onClick={onBack}>
           Back to sign in
         </button>
@@ -470,7 +556,7 @@ function Recover({ api, busy, error, run, go, onBack }: StepProps & { onBack: ()
   );
 }
 
-function ErrorText({ error }: { error?: string }) {
+export function ErrorText({ error }: { error?: string }) {
   return (
     <p className={ui.error} role="alert" aria-live="assertive">
       {error}
@@ -478,7 +564,7 @@ function ErrorText({ error }: { error?: string }) {
   );
 }
 
-function Card({
+export function Card({
   title,
   subtitle,
   children,

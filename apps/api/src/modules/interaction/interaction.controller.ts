@@ -3,6 +3,7 @@ import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simp
 import {
   ErrorCodes,
   otpCodeSchema,
+  recoveryCodeSchema,
   signupStartSchema,
   startContactVerificationSchema,
 } from '@authaas/shared';
@@ -16,23 +17,12 @@ import { RateLimiter } from '../../infra/rate-limiter.js';
 import { RedisService } from '../../infra/redis.service.js';
 import { AuditService } from '../audit/index.js';
 import { ConsentService, SCOPE_DESCRIPTIONS, type ConsentPrompt } from '../consent/index.js';
-import { OtpService, PasskeyService, UserService } from '../identity/index.js';
+import { OtpService, PasskeyService, RecoveryService, UserService } from '../identity/index.js';
 import { OidcService } from '../oidc/index.js';
+import { credentialBody } from './credential.js';
 
 const STATE_TTL_SECONDS = 600;
 const MINUTE = 60;
-
-/** Shape check only; the WebAuthn library performs full verification. */
-const credentialSchema = z
-  .object({
-    id: z.string().min(1).max(1024),
-    rawId: z.string().min(1).max(1024),
-    type: z.literal('public-key'),
-    response: z.object({}).passthrough(),
-    clientExtensionResults: z.object({}).passthrough(),
-  })
-  .passthrough();
-const credentialBody = z.object({ credential: credentialSchema });
 
 interface SignupState {
   userHandle: string;
@@ -41,6 +31,10 @@ interface SignupState {
 /** A user who proved control of this interaction (new sign-up or completed recovery). */
 interface InteractionUser {
   userId: string;
+}
+/** Recovery that may now enroll a passkey: a recovery code, or a ready email/phone request. */
+interface RecoveryGrant extends InteractionUser {
+  requestId?: string;
 }
 
 const expired = () =>
@@ -58,6 +52,7 @@ export class InteractionController {
     private readonly passkeys: PasskeyService,
     private readonly otp: OtpService,
     private readonly users: UserService,
+    private readonly recovery: RecoveryService,
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly limiter: RateLimiter,
@@ -150,6 +145,7 @@ export class InteractionController {
       });
       throw err;
     }
+    await this.cancelPendingRecovery(req, userId, 'passkey');
     return this.finishLogin(req, res, details, userId, 'auth.passkey_login');
   }
 
@@ -314,6 +310,11 @@ export class InteractionController {
     return { sent: true };
   }
 
+  /**
+   * Email/phone recovery never grants access on the spot: the first verified code opens a
+   * 24-hour waiting period (contacts are alerted and can cancel). A code verified after the
+   * wait lets this interaction enroll a new passkey.
+   */
   @Post('recovery/verify')
   @HttpCode(200)
   async recoveryVerify(
@@ -330,19 +331,78 @@ export class InteractionController {
       max: 20,
       windowSeconds: 10 * MINUTE,
     });
-    const { userId } = await this.otp.verify(`recovery:${uid}`, code);
-    const user = await this.users.getActive(userId!);
-    await this.redis.putJson(
-      `ix:recovery:${uid}`,
-      { userId: user.id } satisfies InteractionUser,
-      STATE_TTL_SECONDS,
-    );
-    // Recovery grants exactly one thing: enrolling a new passkey.
-    return this.passkeys.registrationOptions(uid, {
-      userHandle: new Uint8Array(user.userHandle),
-      name: user.displayName ?? 'Authora account',
-      existingUserId: user.id,
+    const target = await this.otp.verify(`recovery:${uid}`, code);
+    const user = await this.users.getActive(target.userId!);
+    const state = await this.recovery.request(user.id, target.type);
+    if (state.status === 'pending') {
+      if (state.created) {
+        await this.audit.record({
+          action: 'recovery.requested',
+          outcome: 'SUCCESS',
+          actorUserId: user.id,
+          metadata: { channel: target.type, availableAt: state.availableAt.toISOString() },
+          meta: requestMeta(req),
+        });
+      }
+      return { status: 'pending', availableAt: state.availableAt };
+    }
+    return {
+      status: 'ready',
+      options: await this.grantRecovery(uid, { userId: user.id, requestId: state.requestId }),
+    };
+  }
+
+  /** A saved recovery code works immediately, once; the user must then enroll a passkey. */
+  @Post('recovery/code')
+  @HttpCode(200)
+  async recoveryCode(
+    @Param('uid') uid: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.interaction(uid, req, res);
+    await this.limiter.consume({
+      name: 'recovery:code',
+      key: this.ip(req),
+      max: 10,
+      windowSeconds: 10 * MINUTE,
     });
+    const { code } = parse(recoveryCodeSchema, body);
+    let userId: string;
+    try {
+      userId = (await this.users.getActive(await this.recovery.redeemCode(code))).id;
+    } catch (err) {
+      await this.audit.record({
+        action: 'recovery.code_used',
+        outcome: 'FAILURE',
+        metadata: { reason: err instanceof AppError ? err.code : 'error' },
+        meta: requestMeta(req),
+      });
+      throw err;
+    }
+    await this.audit.record({
+      action: 'recovery.code_used',
+      outcome: 'SUCCESS',
+      actorUserId: userId,
+      meta: requestMeta(req),
+    });
+    await this.cancelPendingRecovery(req, userId, 'recovery_code');
+    return { status: 'ready', options: await this.grantRecovery(uid, { userId }) };
+  }
+
+  /** New registration options for a granted recovery (e.g. the passkey prompt was closed). */
+  @Post('recovery/options')
+  @HttpCode(200)
+  async recoveryOptions(
+    @Param('uid') uid: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.interaction(uid, req, res);
+    const state = await this.redis.getJson<RecoveryGrant>(`ix:recovery:${uid}`);
+    if (!state) throw expired();
+    return this.grantRecovery(uid, state);
   }
 
   @Post('recovery/passkey')
@@ -355,25 +415,43 @@ export class InteractionController {
   ) {
     const details = await this.interaction(uid, req, res);
     const { credential } = parse(credentialBody, body);
-    const state = await this.redis.takeJson<InteractionUser>(`ix:recovery:${uid}`);
+    const state = await this.redis.getJson<RecoveryGrant>(`ix:recovery:${uid}`);
     if (!state) throw expired();
     const newCredential = await this.passkeys.verifyRegistration(
       uid,
       credential as unknown as RegistrationResponseJSON,
     );
+    if ((await this.redis.del(`ix:recovery:${uid}`)) !== 1) throw expired();
+    // The owner may have cancelled the request since the code was verified.
+    if (state.requestId && !(await this.recovery.complete(state.requestId))) {
+      throw new AppError(
+        ErrorCodes.INTERACTION_EXPIRED,
+        'This recovery request was cancelled. Please start again.',
+      );
+    }
     const passkey = await this.users.addPasskey(state.userId, newCredential);
+    const keep = details.session?.accountId === state.userId ? details.session.cookie : undefined;
+    const revoked = await this.recovery.revokeOtherSessions(state.userId, keep);
     await this.audit.record({
       action: 'recovery.completed',
       outcome: 'SUCCESS',
       actorUserId: state.userId,
       targetType: 'passkey',
       targetId: passkey.id,
+      metadata: { method: state.requestId ? 'contact' : 'recovery_code' },
+      meta: requestMeta(req),
+    });
+    await this.audit.record({
+      action: 'session.revoked_all',
+      outcome: 'SUCCESS',
+      actorUserId: state.userId,
+      metadata: { reason: 'recovery', records: revoked },
       meta: requestMeta(req),
     });
     await this.users.notifySecurityEvent(
       state.userId,
-      'A new passkey was added to your account through account recovery. ' +
-        'If this was not you, contact support immediately.',
+      'Your account was recovered and a new passkey was added. You were signed out on every ' +
+        'other device. If this was not you, contact support immediately.',
     );
     return this.finishLogin(req, res, details, state.userId, 'auth.recovery_login');
   }
@@ -486,6 +564,33 @@ export class InteractionController {
     return this.oidc.provider.interactionResult(...args).catch(() => {
       throw expired();
     });
+  }
+
+  /** Recovery grants exactly one thing: enrolling a new passkey. */
+  private async grantRecovery(uid: string, grant: RecoveryGrant) {
+    const user = await this.users.getActive(grant.userId);
+    await this.redis.putJson(`ix:recovery:${uid}`, grant, STATE_TTL_SECONDS);
+    return this.passkeys.registrationOptions(uid, {
+      userHandle: new Uint8Array(user.userHandle),
+      name: user.displayName ?? 'Authora account',
+      existingUserId: user.id,
+    });
+  }
+
+  private async cancelPendingRecovery(
+    req: Request,
+    userId: string,
+    reason: 'passkey' | 'recovery_code',
+  ) {
+    if (await this.recovery.cancelPending(userId, reason)) {
+      await this.audit.record({
+        action: 'recovery.cancelled',
+        outcome: 'SUCCESS',
+        actorUserId: userId,
+        metadata: { reason },
+        meta: requestMeta(req),
+      });
+    }
   }
 
   private async interactionUser(uid: string): Promise<InteractionUser> {

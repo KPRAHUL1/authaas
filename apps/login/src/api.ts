@@ -19,8 +19,19 @@ export interface InteractionDetails {
 
 /** Client for the interaction API. Same origin, so the interaction cookie travels automatically. */
 export function interactionApi(uid: string) {
-  const base = `/interaction/${encodeURIComponent(uid)}/api`;
+  const { request, post } = client(`/interaction/${encodeURIComponent(uid)}/api`);
+  return {
+    details: () => request<InteractionDetails>('GET', ''),
+    post,
+  };
+}
 
+export type InteractionApi = ReturnType<typeof interactionApi>;
+
+/** Account ceremonies (step-up, add a passkey) and recovery cancellation, outside any sign-in. */
+export const accountApi = client('/interaction/account/api');
+
+function client(base: string) {
   async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
     const res = await fetch(`${base}${path}`, {
       method,
@@ -37,9 +48,8 @@ export function interactionApi(uid: string) {
   }
 
   return {
-    details: () => request<InteractionDetails>('GET', ''),
+    request,
+    get: <T>(path: string) => request<T>('GET', path),
     post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   };
 }
-
-export type InteractionApi = ReturnType<typeof interactionApi>;

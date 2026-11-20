@@ -44,8 +44,27 @@ phishing-resistant: a look-alike domain cannot use them.
   to sign in with a phone. This is built into the browser; Authora does not add its own QR
   protocol.
 
-Users can see and remove their passkeys in their Authora account. The last passkey cannot be
-removed, so nobody locks themselves out by accident.
+## Managing passkeys
+
+In their Authora account, users see each passkey's name, whether it is synced or bound to one
+device, when it was added and when it was last used. They can:
+
+- **add** another passkey (a second device or a security key), so losing one device never
+  locks them out,
+- **rename** a passkey,
+- **remove** a passkey. The last passkey cannot be removed, so nobody locks themselves out by
+  accident.
+
+Every change is recorded in the audit log and announced to the user's verified email and phone.
+
+### Fresh verification (step-up)
+
+Adding or removing a passkey, adding or removing a recovery email or phone, and generating
+recovery codes all need a **fresh passkey check**: a user-verified passkey sign-in made in the
+last 5 minutes. Because passkeys only work on the auth domain, the account page sends the user
+there to unlock one of their passkeys, then back. The check is recorded on the server for that
+one account session; it is never taken from the browser, and it does not carry over to other
+devices or sessions.
 
 ## Browser support
 

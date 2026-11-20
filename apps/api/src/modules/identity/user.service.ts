@@ -104,6 +104,14 @@ export class UserService {
     });
   }
 
+  async renamePasskey(userId: string, passkeyId: string, label: string) {
+    const { count } = await this.prisma.passkeyCredential.updateMany({
+      where: { id: passkeyId, userId, revokedAt: null },
+      data: { label },
+    });
+    if (count === 0) throw AppError.notFound('Passkey');
+  }
+
   listContacts(userId: string) {
     return this.prisma.verifiedContact.findMany({
       where: { userId },
@@ -130,11 +138,17 @@ export class UserService {
     });
   }
 
+  /** Alerts every contact, including the one being removed, before deleting it. */
   async removeContact(userId: string, contactId: string) {
-    const { count } = await this.prisma.verifiedContact.deleteMany({
+    const contact = await this.prisma.verifiedContact.findFirst({
       where: { id: contactId, userId },
     });
-    if (count === 0) throw AppError.notFound('Recovery method');
+    if (!contact) throw AppError.notFound('Recovery method');
+    await this.notifySecurityEvent(
+      userId,
+      `${contact.value} was removed as a recovery method from your account.`,
+    );
+    await this.prisma.verifiedContact.deleteMany({ where: { id: contactId, userId } });
   }
 
   findUserIdByContact(type: ContactType, value: string) {

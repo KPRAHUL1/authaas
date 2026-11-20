@@ -76,6 +76,14 @@ export interface Passkey {
   createdAt: string;
   lastUsedAt: string | null;
 }
+export interface StepUp {
+  /** Until when this session may change passkeys and recovery methods; null if not verified. */
+  verifiedUntil: string | null;
+}
+export interface RecoveryCodeStatus {
+  remaining: number;
+  generatedAt: string | null;
+}
 export interface Contact {
   id: string;
   type: 'EMAIL' | 'PHONE';

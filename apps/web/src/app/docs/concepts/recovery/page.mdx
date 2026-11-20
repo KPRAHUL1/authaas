@@ -7,37 +7,75 @@ weak back door, and your app does not need to do anything: recovery happens on h
 
 ## Recovery methods
 
-After creating their first passkey, users are offered (not forced) to add a **recovery email**
-or **phone number**, verified with a 6-digit one-time code. They can add more later in their
-account.
+| Method                  | How it works                                                    | Speed                    |
+| ----------------------- | --------------------------------------------------------------- | ------------------------ |
+| A second passkey        | Another device or security key, added from the Authora account  | Immediate (just sign in) |
+| Recovery codes          | 10 one-time codes the user saved, generated in the account      | Immediate                |
+| Recovery email or phone | Verified with a 6-digit code; proving it opens a waiting period | After 24 hours           |
+
+After creating their first passkey, users are offered (not forced) to add a recovery email or
+phone number. In their Authora account they can add more passkeys, more contacts and recovery
+codes.
 
 <Callout type="warning">
-  A user who skips recovery and loses every passkey cannot get back into their account. Hosted login
-  and the account page both warn about this.
+  A user with no second passkey, no recovery codes and no recovery contact who loses every passkey
+  cannot get back into their account. Hosted login and the account page both warn about this.
 </Callout>
 
-## How recovery works
+## Recovery codes
+
+- 10 codes per set, each 16 characters (80 bits of randomness), shown as `XXXX-XXXX-XXXX-XXXX`.
+- Shown **once** when generated; Authora stores only a SHA-256 hash of each code.
+- Each code works once. Generating a new set invalidates every code of the previous set.
+- Generating codes needs a fresh passkey check (see [Passkeys](/docs/concepts/passkeys)).
+
+On hosted login the user chooses **Lost your passkey?** → **Use a recovery code**. A valid code
+works immediately, because it is something the user saved in advance. Before continuing to your
+app the user must create a new passkey on the device they are using.
+
+## Recovery by email or phone: a 24-hour wait
+
+A one-time code proves that someone can read the user's email or phone, which is weaker than a
+passkey: inboxes and phone numbers get taken over. So this path never grants access on the spot.
 
 1. On hosted login the user chooses **Lost your passkey?** and enters a recovery address.
 2. Authora sends a one-time code, but only if the address is registered. The response is
    identical either way, so nobody can find out who has an account.
-3. After the code is confirmed, the user creates a **new passkey**. Recovery grants nothing
-   else.
-4. Every verified contact on the account receives a security alert, and the event is recorded in
-   the audit log.
+3. Confirming the code **starts a 24-hour waiting period**. Hosted login shows when recovery
+   can be finished.
+4. Every verified email and phone on the account is told immediately, with a
+   **"this wasn't me"** link that cancels the request.
+5. The request is also cancelled automatically if anyone signs in to the account with an
+   existing passkey or a recovery code during the wait: the owner is clearly still in control.
+6. After 24 hours, the user starts recovery again, confirms a new code, and creates a new
+   passkey. Recovery grants nothing else.
+
+## After any recovery
+
+When recovery completes (code or email/phone), Authora:
+
+- adds the new passkey,
+- **signs the user out everywhere else**: every other session, grant and refresh token is
+  revoked, so apps must sign the user in again,
+- sends a security alert to every verified contact,
+- records audit events (`recovery.completed`, `session.revoked_all`).
 
 ## Protections
 
-| Protection     | Detail                                                   |
-| -------------- | -------------------------------------------------------- |
-| One-time codes | 6 digits, hashed at rest, 10-minute lifetime, single use |
-| Attempt limit  | 5 wrong codes and the code is destroyed                  |
-| Rate limits    | Per IP address and per recovery address                  |
-| No enumeration | Same response whether or not an address is registered    |
-| Notification   | Security alert to all verified contacts after recovery   |
+| Protection     | Detail                                                                   |
+| -------------- | ------------------------------------------------------------------------ |
+| One-time codes | 6 digits, hashed at rest, 10-minute lifetime, single use                 |
+| Recovery codes | 80-bit, hashed at rest, single use, regenerating invalidates the old set |
+| Attempt limit  | 5 wrong one-time codes and the code is destroyed                         |
+| Rate limits    | Per IP address and per recovery address; recovery codes per IP           |
+| No enumeration | Same response whether or not an address is registered                    |
+| Waiting period | Email/phone recovery completes no sooner than 24 hours after it starts   |
+| Notification   | Every verified contact is alerted when recovery starts and completes     |
+| Sign-out       | Completing recovery revokes every other session and refresh token        |
 
 ## For your app
 
-Nothing changes: a recovered user signs in to your app with the same `sub`. If you show
-security information to users, you may link them to their Authora account to review passkeys
-and sessions.
+Nothing changes: a recovered user signs in to your app with the same `sub`. After a recovery
+your refresh tokens for that user stop working (`invalid_grant`); send the user through sign-in
+again. If you show security information to users, link them to their Authora account to review
+passkeys, recovery methods and sessions.

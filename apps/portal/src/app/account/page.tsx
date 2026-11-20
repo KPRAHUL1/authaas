@@ -1,23 +1,41 @@
 import {
+  generateRecoveryCodes,
   removeContact,
+  renamePasskey,
   revokeConsent,
   revokePasskey,
   revokeSession,
   startContact,
+  startStepUp,
   verifyContact,
 } from '@/app/actions';
-import { AddContactForm, ConfirmButton } from '@/components/forms';
-import { api, type ConnectedApp, type Contact, type Passkey, type Session } from '@/lib/api';
+import {
+  AddContactForm,
+  ConfirmButton,
+  RecoveryCodesButton,
+  RenamePasskeyForm,
+} from '@/components/forms';
+import {
+  api,
+  type ConnectedApp,
+  type Contact,
+  type Passkey,
+  type RecoveryCodeStatus,
+  type Session,
+  type StepUp,
+} from '@/lib/api';
 import { ui } from '@/lib/ui';
 
 const when = (d: string | null) => (d ? new Date(d).toLocaleString() : '—');
 
 export default async function AccountPage() {
-  const [passkeys, contacts, sessions, connected] = await Promise.all([
+  const [passkeys, contacts, sessions, connected, stepUp, codes] = await Promise.all([
     api<Passkey[]>('/v1/me/passkeys'),
     api<Contact[]>('/v1/me/contacts'),
     api<Session[]>('/v1/me/sessions'),
     api<ConnectedApp[]>('/v1/me/consents'),
+    api<StepUp>('/v1/me/step-up'),
+    api<RecoveryCodeStatus>('/v1/me/recovery-codes'),
   ]);
 
   return (
@@ -25,12 +43,29 @@ export default async function AccountPage() {
       <h1 className={ui.h1}>Your account</h1>
       <p className={ui.muted}>One Authora identity signs you in to every app that uses Authora.</p>
 
+      {stepUp.verifiedUntil ? (
+        <p className={ui.success} role="status">
+          Verified. You can change passkeys and recovery methods until{' '}
+          {new Date(stepUp.verifiedUntil).toLocaleTimeString()}.
+        </p>
+      ) : (
+        <form action={startStepUp.bind(null, 'verify')} className={ui.cardInline}>
+          <p className={ui.p}>
+            Removing passkeys and changing recovery methods needs a fresh check with your passkey.
+          </p>
+          <button className={ui.secondary} type="submit">
+            Confirm it’s you
+          </button>
+        </form>
+      )}
+
       <section className={ui.cardStack}>
         <h2 className={ui.h2}>Passkeys</h2>
         <table className={ui.table}>
           <thead>
             <tr>
               <th className={ui.th}>Passkey</th>
+              <th className={ui.th}>Type</th>
               <th className={ui.th}>Added</th>
               <th className={ui.th}>Last used</th>
               <th className={ui.th} />
@@ -40,8 +75,10 @@ export default async function AccountPage() {
             {passkeys.map((p) => (
               <tr key={p.id}>
                 <td className={ui.td}>
-                  {p.label}
-                  {p.backedUp ? ' · synced' : ''}
+                  <RenamePasskeyForm action={renamePasskey.bind(null, p.id)} label={p.label} />
+                </td>
+                <td className={ui.td}>
+                  {p.backedUp ? 'Synced across devices' : 'On one device or security key'}
                 </td>
                 <td className={ui.td}>{when(p.createdAt)}</td>
                 <td className={ui.td}>{when(p.lastUsedAt)}</td>
@@ -56,9 +93,14 @@ export default async function AccountPage() {
             ))}
           </tbody>
         </table>
+        <form action={startStepUp.bind(null, 'add_passkey')}>
+          <button className={ui.secondary} type="submit">
+            Add a passkey
+          </button>
+        </form>
         <p className={ui.muted}>
-          To add a passkey on another device, sign in there and use “Lost your passkey?” with a
-          recovery method.
+          Add a second passkey (another device or a security key) so losing one device never locks
+          you out. Your last passkey cannot be removed.
         </p>
       </section>
 
@@ -83,6 +125,21 @@ export default async function AccountPage() {
           </ul>
         )}
         <AddContactForm start={startContact} verify={verifyContact} />
+        <p className={ui.muted}>
+          Recovering with email or phone takes 24 hours, and every address here is told, so a stolen
+          inbox alone cannot take over your account.
+        </p>
+      </section>
+
+      <section className={ui.cardStack}>
+        <h2 className={ui.h2}>Recovery codes</h2>
+        <p className={ui.p}>
+          {codes.generatedAt
+            ? `${codes.remaining} of 10 codes left (generated ${when(codes.generatedAt)}).`
+            : 'No recovery codes yet.'}{' '}
+          A recovery code signs you in immediately, once, if you lose your passkeys.
+        </p>
+        <RecoveryCodesButton action={generateRecoveryCodes} hasCodes={codes.generatedAt !== null} />
       </section>
 
       <section className={ui.cardStack}>

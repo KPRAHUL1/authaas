@@ -51,4 +51,6 @@ when contacting support.
 | `account_disabled`            | 403  | The account is disabled                                       |
 | `last_passkey`                | 409  | Add another passkey before removing the last one              |
 | `consent_required`            | 400  | Consent must be approved on the consent screen                |
+| `step_up_required`            | 403  | Confirm with a passkey (last 5 minutes) before this change    |
+| `recovery_code_invalid`       | 400  | Wrong recovery code, or the code was already used             |
 | `internal_error`              | 500  | Unexpected error; retry, and contact support with `requestId` |

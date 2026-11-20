@@ -138,7 +138,7 @@ test.describe.serial('passkey lifecycle through the sample app (Acme Notes)', ()
     ).toBeVisible();
   });
 
-  test('recover the account on a new device via email code', async ({ browser }) => {
+  test('email recovery on a new device starts a 24-hour wait', async ({ browser }) => {
     const newDevice = await browser.newContext();
     const fresh = await withPasskeyDevice(newDevice);
     await fresh.goto('/');
@@ -149,12 +149,9 @@ test.describe.serial('passkey lifecycle through the sample app (Acme Notes)', ()
       fresh.getByRole('button', { name: 'Send code' }).click(),
     );
     await fresh.getByLabel('Code').fill(code);
-    await fresh.getByRole('button', { name: 'Verify and create passkey' }).click();
-    await allowAccess(fresh);
-
-    await expect(fresh.locator('#welcome')).toContainText('Ada Lovelace');
-    await fresh.goto('/app/profile');
-    await expect(fresh.locator('#sub')).toHaveText(sub);
+    await fresh.getByRole('button', { name: 'Verify' }).click();
+    // Email alone never grants access on the spot (completion is covered by API tests).
+    await expect(fresh.getByText('Recovery requested.')).toBeVisible();
     await newDevice.close();
   });
 

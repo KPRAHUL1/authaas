@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  Inject,
   Param,
   Patch,
   Post,
@@ -15,11 +16,14 @@ import {
   createApplicationSchema,
   createOrganizationSchema,
   otpCodeSchema,
+  renamePasskeySchema,
   startContactVerificationSchema,
+  stepUpStartSchema,
   updateApplicationSchema,
 } from '@authaas/shared';
 import type { Request } from 'express';
 import { z } from 'zod';
+import { ENV, type Env } from '../../config/env.js';
 import { AppError } from '../../common/errors.js';
 import { randomToken } from '../../common/crypto.js';
 import { requestMeta } from '../../common/request-meta.js';
@@ -28,12 +32,14 @@ import { PrismaService } from '../../infra/prisma.service.js';
 import { RateLimiter } from '../../infra/rate-limiter.js';
 import { AuditService } from '../audit/index.js';
 import { ConsentService } from '../consent/index.js';
-import { OtpService, UserService } from '../identity/index.js';
+import { OtpService, RecoveryService, StepUpService, UserService } from '../identity/index.js';
 import { ApplicationService, toApplicationView } from './application.service.js';
 import { AccessTokenGuard, OrgMemberGuard } from './guards.js';
 import { RequireRole, RolesGuard } from './permissions.js';
 
 const userId = (req: Request) => req.auth!.userId;
+const tokenId = (req: Request) => req.auth!.tokenId;
+const UUID = /^[0-9a-f-]{36}$/i;
 const orgId = (req: Request) => req.membership!.organizationId;
 
 const slugify = (name: string) =>
@@ -58,9 +64,12 @@ interface SessionPayload {
 @UseGuards(AccessTokenGuard)
 export class MeController {
   constructor(
+    @Inject(ENV) private readonly env: Env,
     private readonly prisma: PrismaService,
     private readonly users: UserService,
     private readonly otp: OtpService,
+    private readonly stepUp: StepUpService,
+    private readonly recovery: RecoveryService,
     private readonly limiter: RateLimiter,
     private readonly audit: AuditService,
     private readonly consents: ConsentService,
@@ -89,14 +98,60 @@ export class MeController {
     };
   }
 
+  // Passkeys and recovery methods change only after a fresh passkey verification (step-up).
+  // WebAuthn runs on the auth domain (see ADR 0004), so the portal sends the browser there.
+
+  @Get('step-up')
+  async stepUpStatus(@Req() req: Request) {
+    return { verifiedUntil: await this.stepUp.verifiedUntil(userId(req), tokenId(req)) };
+  }
+
+  /** Starts a step-up (or add-a-passkey) ceremony; the portal redirects the browser to `url`. */
+  @Post('step-up')
+  @HttpCode(201)
+  async startStepUp(@Req() req: Request, @Body() body: unknown) {
+    const { purpose } = parse(stepUpStartSchema, body);
+    if (!tokenId(req)) throw AppError.unauthenticated();
+    await this.limiter.consume({
+      name: 'stepup:start',
+      key: userId(req),
+      max: 10,
+      windowSeconds: 600,
+    });
+    const id = await this.stepUp.createCeremony({
+      userId: userId(req),
+      sessionId: tokenId(req)!,
+      purpose,
+    });
+    return { url: `${this.env.AUTH_ORIGIN}/account/verify/${id}` };
+  }
+
   @Get('passkeys')
   passkeys(@Req() req: Request) {
     return this.users.listPasskeys(userId(req));
   }
 
+  @Patch('passkeys/:id')
+  @HttpCode(204)
+  async renamePasskey(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
+    const { label } = parse(renamePasskeySchema, body);
+    if (!UUID.test(id)) throw AppError.notFound('Passkey');
+    await this.users.renamePasskey(userId(req), id, label);
+    await this.audit.record({
+      action: 'passkey.renamed',
+      outcome: 'SUCCESS',
+      actorUserId: userId(req),
+      targetType: 'passkey',
+      targetId: id,
+      meta: requestMeta(req),
+    });
+    await this.users.notifySecurityEvent(userId(req), `A passkey was renamed to “${label}”.`);
+  }
+
   @Delete('passkeys/:id')
   @HttpCode(204)
   async revokePasskey(@Req() req: Request, @Param('id') id: string) {
+    await this.stepUp.require(userId(req), tokenId(req));
     await this.users.revokePasskey(userId(req), id);
     await this.audit.record({
       action: 'passkey.revoked',
@@ -117,6 +172,7 @@ export class MeController {
   @Post('contacts/start')
   @HttpCode(202)
   async startContact(@Req() req: Request, @Body() body: unknown) {
+    await this.stepUp.require(userId(req), tokenId(req));
     const target = parse(startContactVerificationSchema, body);
     this.otp.assertDeliverable(target.type);
     await this.limiter.consume(
@@ -135,6 +191,7 @@ export class MeController {
   @HttpCode(200)
   async verifyContact(@Req() req: Request, @Body() body: unknown) {
     const { code } = parse(otpCodeSchema, body);
+    await this.stepUp.require(userId(req), tokenId(req));
     const target = await this.otp.verify(`me-contact:${userId(req)}`, code);
     const contact = await this.users.addVerifiedContact(userId(req), target.type, target.value);
     await this.audit.record({
@@ -145,6 +202,10 @@ export class MeController {
       targetId: contact.id,
       meta: requestMeta(req),
     });
+    await this.users.notifySecurityEvent(
+      userId(req),
+      `${contact.value} was added as a recovery method for your account.`,
+    );
     return {
       id: contact.id,
       type: contact.type,
@@ -156,6 +217,8 @@ export class MeController {
   @Delete('contacts/:id')
   @HttpCode(204)
   async removeContact(@Req() req: Request, @Param('id') id: string) {
+    await this.stepUp.require(userId(req), tokenId(req));
+    if (!UUID.test(id)) throw AppError.notFound('Recovery method');
     await this.users.removeContact(userId(req), id);
     await this.audit.record({
       action: 'user.contact_removed',
@@ -165,6 +228,30 @@ export class MeController {
       targetId: id,
       meta: requestMeta(req),
     });
+  }
+
+  @Get('recovery-codes')
+  recoveryCodes(@Req() req: Request) {
+    return this.recovery.codeStatus(userId(req));
+  }
+
+  /** Returns a new set of 10 codes exactly once; the previous set stops working. */
+  @Post('recovery-codes')
+  @HttpCode(201)
+  async generateRecoveryCodes(@Req() req: Request) {
+    await this.stepUp.require(userId(req), tokenId(req));
+    const codes = await this.recovery.generateCodes(userId(req));
+    await this.audit.record({
+      action: 'recovery_codes.generated',
+      outcome: 'SUCCESS',
+      actorUserId: userId(req),
+      meta: requestMeta(req),
+    });
+    await this.users.notifySecurityEvent(
+      userId(req),
+      'New recovery codes were generated for your account. Previous codes no longer work.',
+    );
+    return { codes };
   }
 
   /** Sign-in sessions at the auth domain, with the applications each one is signed in to. */

@@ -11,6 +11,8 @@ export interface ActionState {
   secret?: string;
   clientId?: string;
   ok?: boolean;
+  /** Recovery codes, shown exactly once after generating them. */
+  codes?: string[];
 }
 
 const lines = (v: FormDataEntryValue | null) =>
@@ -110,6 +112,45 @@ export async function deleteApplication(orgId: string, appId: string) {
   redirect(`/orgs/${orgId}`);
 }
 
+/**
+ * Step-up and adding a passkey need WebAuthn on the auth domain: the API creates a short-lived
+ * ceremony for this session and the browser goes there, then comes back to /account.
+ */
+export async function startStepUp(purpose: 'verify' | 'add_passkey') {
+  const { url } = await api<{ url: string }>('/v1/me/step-up', {
+    method: 'POST',
+    body: { purpose },
+  });
+  redirect(url);
+}
+
+export async function renamePasskey(
+  id: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  try {
+    await api(`/v1/me/passkeys/${id}`, {
+      method: 'PATCH',
+      body: { label: String(formData.get('label') ?? '') },
+    });
+    revalidatePath('/account');
+    return { ok: true };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+export async function generateRecoveryCodes(): Promise<ActionState> {
+  try {
+    const { codes } = await api<{ codes: string[] }>('/v1/me/recovery-codes', { method: 'POST' });
+    revalidatePath('/account');
+    return { codes };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
 export async function revokePasskey(id: string): Promise<ActionState> {
   try {
     await api(`/v1/me/passkeys/${id}`, { method: 'DELETE' });
@@ -142,9 +183,14 @@ export async function verifyContact(code: string): Promise<ActionState> {
   }
 }
 
-export async function removeContact(id: string) {
-  await api(`/v1/me/contacts/${id}`, { method: 'DELETE' });
-  revalidatePath('/account');
+export async function removeContact(id: string): Promise<ActionState> {
+  try {
+    await api(`/v1/me/contacts/${id}`, { method: 'DELETE' });
+    revalidatePath('/account');
+    return { ok: true };
+  } catch (err) {
+    return failure(err);
+  }
 }
 
 export async function revokeConsent(clientId: string) {

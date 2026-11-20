@@ -17,8 +17,8 @@ Locally `infra/local/edge.nginx.conf` applies the same routing the ALB applies i
 | Module          | Owns                                                                     |
 | --------------- | ------------------------------------------------------------------------ |
 | `oidc`          | node-oidc-provider configuration, Postgres adapter, pairwise subjects    |
-| `interaction`   | Hosted-login backend: passkey sign-in, sign-up, recovery, consent        |
-| `identity`      | Users, passkey ceremonies (WebAuthn), verified contacts, one-time codes  |
+| `interaction`   | Hosted login: sign-in, sign-up, recovery, consent; account ceremonies    |
+| `identity`      | Users, passkeys, contacts, OTPs, recovery codes/requests, step-up        |
 | `management`    | Portal API: organizations, applications, users, audit; tenant guard      |
 | `keys`          | Token-signing keys: generation, encryption at rest (local/KMS), rotation |
 | `audit`         | Append-only security and admin events                                    |
@@ -36,7 +36,9 @@ the likely first candidates).
 | -------------------------------------------- | ---------- | ---------------------------------------------------- |
 | Users, passkeys, contacts, tenants, apps     | PostgreSQL | Authoritative, relational, backed up                 |
 | OIDC sessions, grants, codes, refresh tokens | PostgreSQL | Restarts and deploys must not log users out          |
+| Recovery codes (hashed), recovery requests   | PostgreSQL | Durable: codes are long-lived, waits last 24 hours   |
 | WebAuthn challenges, OTPs, rate limits       | Redis      | Short-lived, atomic `GETDEL` / `INCR`                |
+| Step-up timestamps, account ceremonies       | Redis      | 5-minute lifetime, server-side only                  |
 | Signing keys                                 | PostgreSQL | Encrypted under KMS; rotation keeps old keys in JWKS |
 | Audit events                                 | PostgreSQL | Append-only, enforced by a database trigger          |
 
