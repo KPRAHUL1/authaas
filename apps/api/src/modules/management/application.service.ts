@@ -1,10 +1,11 @@
-import { Injectable } from '@nestjs/common';
-import type { Application, Environment } from '@authaas/db';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { Prisma, type Application, type Environment } from '@authaas/db';
 import {
   ErrorCodes,
   type CreateApplicationInput,
   type UpdateApplicationInput,
 } from '@authaas/shared';
+import { ENV, type Env } from '../../config/env.js';
 import { AppError } from '../../common/errors.js';
 import { randomToken, sha256 } from '../../common/crypto.js';
 import { PrismaService } from '../../infra/prisma.service.js';
@@ -19,6 +20,7 @@ export const toApplicationView = (app: Application) => ({
   environment: app.environment,
   status: app.status,
   clientId: app.clientId,
+  identifier: app.identifier,
   hasSecret: app.clientSecretHash !== null,
   secretRotatedAt: app.secretRotatedAt,
   redirectUris: app.redirectUris,
@@ -30,15 +32,26 @@ export const toApplicationView = (app: Application) => ({
 
 const invalid = (message: string) => new AppError(ErrorCodes.VALIDATION_FAILED, message);
 
+/** The portal's own callback for "Try sign-in" (ADR 0007). */
+export const tryCallbackUri = (portalOrigin: string) => `${portalOrigin}/try/callback`;
+
 /**
  * Redirect URI policy:
  * - production web apps require https; http is allowed only on loopback in development
  * - native apps may also use private-use schemes (com.example.app:/callback)
  * - all redirect URIs of one app share a host (pairwise subjects; see ADR 0002)
  */
-function validateRedirectUris(uris: string[], type: Application['type'], environment: Environment) {
+function validateRedirectUris(
+  uris: string[],
+  type: Application['type'],
+  environment: Environment,
+  tryUri: string,
+) {
   const hosts = new Set<string>();
   for (const raw of uris) {
+    // The platform-owned "Try sign-in" callback (ADR 0007). Subjects do not depend on the
+    // redirect host (ADR 0002), so this one extra host is harmless.
+    if (raw === tryUri) continue;
     const url = new URL(raw);
     const scheme = url.protocol.slice(0, -1);
     if (scheme === 'https') {
@@ -57,9 +70,32 @@ function validateRedirectUris(uris: string[], type: Application['type'], environ
   if (hosts.size > 1) throw invalid('All redirect URIs of an application must use the same host');
 }
 
+/**
+ * API identifiers (ADR 0008): https, or http on loopback for development APIs, or a URN.
+ * The platform's own namespace is reserved so no API can take the management audience.
+ */
+function validateIdentifier(identifier: string, environment: Environment, reserved: string) {
+  if (identifier === reserved || /^urn:authaas:/i.test(identifier)) {
+    throw invalid(`${identifier}: this identifier is reserved`);
+  }
+  if (identifier.startsWith('http:')) {
+    const url = new URL(identifier);
+    if (environment === 'PRODUCTION' || !LOOPBACK.has(url.hostname)) {
+      throw invalid(`${identifier}: http is only allowed for localhost in development APIs`);
+    }
+  }
+}
+
 @Injectable()
 export class ApplicationService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(ENV) private readonly env: Env,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  get tryCallbackUri() {
+    return tryCallbackUri(this.env.PORTAL_ORIGIN);
+  }
 
   list(organizationId: string) {
     return this.prisma.application.findMany({
@@ -76,7 +112,9 @@ export class ApplicationService {
 
   /** Returns the plaintext secret exactly once, for confidential (WEB) clients. */
   async create(organizationId: string, input: CreateApplicationInput) {
-    validateRedirectUris(input.redirectUris, input.type, input.environment);
+    if (input.type === 'API')
+      return { app: await this.createApi(organizationId, input), clientSecret: null };
+    validateRedirectUris(input.redirectUris, input.type, input.environment, this.tryCallbackUri);
     const secret = input.type === 'WEB' ? randomToken(32) : null;
     const app = await this.prisma.application.create({
       data: {
@@ -95,9 +133,53 @@ export class ApplicationService {
     return { app, clientSecret: secret };
   }
 
+  /**
+   * An API resource is not an OIDC client: no secret, redirect URIs or origins, and the OIDC
+   * provider never loads it as one. `clientId` is only its internal handle.
+   */
+  private async createApi(
+    organizationId: string,
+    input: Extract<CreateApplicationInput, { type: 'API' }>,
+  ) {
+    validateIdentifier(input.identifier, input.environment, this.env.MANAGEMENT_API_AUDIENCE);
+    try {
+      return await this.prisma.application.create({
+        data: {
+          organizationId,
+          name: input.name,
+          type: 'API',
+          environment: input.environment,
+          clientId: `api_${randomToken(16)}`,
+          identifier: input.identifier,
+          redirectUris: [],
+          postLogoutRedirectUris: [],
+          allowedOrigins: [],
+        },
+      });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new AppError(
+          ErrorCodes.CONFLICT,
+          `${input.identifier} is already registered. API identifiers are unique across Authora; choose another one.`,
+          HttpStatus.CONFLICT,
+        );
+      }
+      throw err;
+    }
+  }
+
   async update(organizationId: string, id: string, input: UpdateApplicationInput) {
     const app = await this.get(organizationId, id);
-    if (input.redirectUris) validateRedirectUris(input.redirectUris, app.type, app.environment);
+    if (app.type === 'API') {
+      if (
+        [input.redirectUris, input.postLogoutRedirectUris, input.allowedOrigins].some(
+          (v) => v?.length,
+        )
+      )
+        throw invalid('An API has no redirect URIs or origins; only its name can change');
+    } else if (input.redirectUris) {
+      validateRedirectUris(input.redirectUris, app.type, app.environment, this.tryCallbackUri);
+    }
     return this.prisma.application.update({ where: { id: app.id }, data: input });
   }
 

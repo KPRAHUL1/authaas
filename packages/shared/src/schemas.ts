@@ -17,20 +17,62 @@ export const createOrganizationSchema = z.object({
 });
 export type CreateOrganizationInput = z.infer<typeof createOrganizationSchema>;
 
-export const applicationTypeSchema = z.enum(['WEB', 'SPA', 'NATIVE']);
+/** Applications that sign users in (OIDC clients). */
+export const clientTypeSchema = z.enum(['WEB', 'SPA', 'NATIVE']);
+export const applicationTypeSchema = z.enum([...clientTypeSchema.options, 'API']);
 export const environmentSchema = z.enum(['DEVELOPMENT', 'PRODUCTION']);
 
-export const createApplicationSchema = z.object({
+const clientApplicationSchema = z.object({
   name: z.string().trim().min(2).max(100),
-  type: applicationTypeSchema,
+  type: clientTypeSchema,
   environment: environmentSchema.default('DEVELOPMENT'),
   redirectUris: z.array(exactUri).min(1).max(20),
   postLogoutRedirectUris: z.array(exactUri).max(20).default([]),
   allowedOrigins: z.array(origin).max(20).default([]),
 });
+
+/**
+ * API identifier (RFC 8707 resource indicator, the access tokens' `aud`): an absolute https
+ * URI or a URN, compared exactly. No fragment, query or wildcard. The API also allows
+ * http://localhost in development and reserves the platform's own identifiers.
+ */
+export const apiIdentifierSchema = z
+  .string()
+  .trim()
+  .max(255)
+  .refine((v) => {
+    if (/[#?*]/.test(v)) return false;
+    if (/^urn:[a-z0-9][a-z0-9-]{0,31}:[!-~]+$/i.test(v)) return true;
+    if (!/^https?:\/\/[!-~]+$/i.test(v)) return false;
+    let url: URL;
+    try {
+      url = new URL(v);
+    } catch {
+      return false;
+    }
+    return (
+      (url.protocol === 'https:' || url.protocol === 'http:') &&
+      Boolean(url.hostname) &&
+      !url.username &&
+      !url.password
+    );
+  }, 'must be an https URL or a urn: with no query, fragment or wildcard');
+
+const apiResourceSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  type: z.literal('API'),
+  environment: environmentSchema.default('DEVELOPMENT'),
+  identifier: apiIdentifierSchema,
+});
+
+export const createApplicationSchema = z.discriminatedUnion('type', [
+  clientApplicationSchema,
+  apiResourceSchema,
+]);
 export type CreateApplicationInput = z.infer<typeof createApplicationSchema>;
 
-export const updateApplicationSchema = createApplicationSchema
+/** An API's identifier and an app's type never change; an API has only its name to update. */
+export const updateApplicationSchema = clientApplicationSchema
   .omit({ type: true, environment: true })
   .partial();
 export type UpdateApplicationInput = z.infer<typeof updateApplicationSchema>;
@@ -72,6 +114,12 @@ export const stepUpStartSchema = z.object({
   context: z
     .object({ ip: z.string().max(64).optional(), userAgent: z.string().max(512).optional() })
     .optional(),
+});
+
+/** The code and PKCE verifier from a "Try sign-in" run (see ADR 0007). */
+export const trySignInExchangeSchema = z.object({
+  code: z.string().min(10).max(200),
+  codeVerifier: z.string().regex(/^[\w.~-]{43,128}$/),
 });
 
 export const stepUpRedeemSchema = z.object({ code: z.string().min(20).max(100) });

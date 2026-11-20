@@ -12,6 +12,21 @@ const MINUTE = 60;
 const DAY = 24 * 60 * MINUTE;
 const CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
 
+/** Claims released per consented scope. Phone numbers stay recovery-only. */
+const SCOPE_CLAIMS = { openid: ['sub'], profile: ['name'], email: ['email', 'email_verified'] };
+/** Access tokens for a customer's API carry the OpenID scopes the user consented to. */
+const API_SCOPES = 'openid profile email';
+
+interface TrySignInRequest {
+  code: string;
+  codeVerifier: string;
+  clientId: string;
+  organizationId: string;
+  redirectUri: string;
+  /** The portal user running the test; only their own sign-in can be redeemed. */
+  accountId: string;
+}
+
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const page = (title: string, body: string) => `<!doctype html>
@@ -55,7 +70,13 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
           where: { clientId },
           include: { organization: { select: { status: true } } },
         });
-        if (!app || app.status !== 'ACTIVE' || app.organization.status !== 'ACTIVE')
+        // An API resource is never a client (ADR 0008).
+        if (
+          !app ||
+          app.type === 'API' ||
+          app.status !== 'ACTIVE' ||
+          app.organization.status !== 'ACTIVE'
+        )
           return undefined;
         return toClientMetadata(app);
       }),
@@ -70,28 +91,16 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
       },
       interactions: { url: (_ctx, interaction) => `/interaction/${interaction.uid}` },
       findAccount: async (_ctx, sub) => {
-        const user = await this.prisma.user.findUnique({
-          where: { id: sub },
-          include: {
-            contacts: { where: { type: 'EMAIL' }, orderBy: { createdAt: 'asc' }, take: 1 },
-          },
-        });
-        if (!user || user.status !== 'ACTIVE') return undefined;
-        const email = user.contacts[0]?.value;
+        const claims = await this.accountClaims(sub);
         // The provider releases each claim only for scopes the user consented to.
-        return {
-          accountId: sub,
-          claims: async () => ({
-            sub,
-            ...(user.displayName ? { name: user.displayName } : {}),
-            ...(email ? { email, email_verified: true } : {}),
-          }),
-        };
+        return claims && { accountId: sub, claims: async () => ({ ...claims, sub }) };
       },
-      // Phone numbers stay recovery-only.
-      claims: { openid: ['sub'], profile: ['name'], email: ['email', 'email_verified'] },
+      claims: SCOPE_CLAIMS,
       scopes: ['openid', 'offline_access', 'profile', 'email'],
       subjectTypes: ['public', 'pairwise'],
+      // Sector identifiers are set only by toClientMetadata and name the organization; they
+      // are not documents to fetch (no dynamic registration).
+      sectorIdentifierUriValidate: () => false,
       pairwiseIdentifier: async (_ctx, accountId, client) =>
         this.subjectFor(
           String((client as unknown as Record<string, unknown>)['organization_id']),
@@ -111,7 +120,8 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
       },
       rotateRefreshToken: true,
       ttl: {
-        AccessToken: 10 * MINUTE,
+        // A resource server's own lifetime wins (a plain number here would override it).
+        AccessToken: (_ctx, token) => token.resourceServer?.accessTokenTTL ?? 10 * MINUTE,
         AuthorizationCode: MINUTE,
         IdToken: 60 * MINUTE,
         Interaction: 10 * MINUTE,
@@ -144,17 +154,39 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
           defaultResource: (_ctx, client) =>
             (isFirstParty(client as never) ? audience : undefined) as string,
           useGrantedResource: () => true,
-          getResourceServerInfo: (_ctx, resourceIndicator, client) => {
-            if (resourceIndicator === audience && isFirstParty(client as never)) {
+          getResourceServerInfo: async (_ctx, resourceIndicator, client) => {
+            const metadata = client as unknown as Record<string, unknown>;
+            if (resourceIndicator === audience) {
+              if (!isFirstParty(metadata)) throw new errors.InvalidTarget();
               return {
                 scope: 'management',
                 audience,
-                accessTokenTTL: 15 * MINUTE,
+                // What portal tokens have always lived (the global AccessToken TTL applied).
+                accessTokenTTL: 10 * MINUTE,
                 accessTokenFormat: 'jwt',
                 jwt: { sign: { alg: 'RS256' } },
               };
             }
-            throw new errors.InvalidTarget();
+            // A customer's API (ADR 0008): only apps of the organization that registered it.
+            const api = isFirstParty(metadata)
+              ? null
+              : await this.prisma.application.findFirst({
+                  where: {
+                    type: 'API',
+                    status: 'ACTIVE',
+                    identifier: resourceIndicator,
+                    organizationId: String(metadata['organization_id']),
+                  },
+                  select: { identifier: true },
+                });
+            if (!api?.identifier) throw new errors.InvalidTarget();
+            return {
+              scope: API_SCOPES,
+              audience: api.identifier,
+              accessTokenTTL: 15 * MINUTE,
+              accessTokenFormat: 'jwt',
+              jwt: { sign: { alg: 'RS256' } },
+            };
           },
         },
       },
@@ -197,6 +229,63 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
 
   onModuleDestroy() {
     clearInterval(this.cleanupTimer);
+  }
+
+  /** Every claim this account could release; the provider filters them by consented scope. */
+  private async accountClaims(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        contacts: { where: { type: 'EMAIL' }, orderBy: { createdAt: 'asc' }, take: 1 },
+      },
+    });
+    if (!user || user.status !== 'ACTIVE') return undefined;
+    const email = user.contacts[0]?.value;
+    return {
+      ...(user.displayName ? { name: user.displayName } : {}),
+      ...(email ? { email, email_verified: true } : {}),
+    } as Record<string, unknown>;
+  }
+
+  /**
+   * "Try sign-in" (ADR 0007): redeems an authorization code issued to the platform's test
+   * callback without the client's secret and without issuing any token. It returns the
+   * claims the app would receive (ID token and UserInfo). The code must belong to `clientId`, have been sent
+   * to `redirectUri`, match the PKCE verifier and belong to the caller. Any failure after the
+   * code is found burns it. Returns null when the code cannot be redeemed.
+   */
+  async redeemTrySignIn(req: TrySignInRequest) {
+    const code = await this.provider.AuthorizationCode.find(req.code).catch(() => undefined);
+    if (!code) return null;
+    const expected = sha256(req.codeVerifier);
+    // A consumed code fails `consume` below (conditional update in the adapter).
+    const valid =
+      code.clientId === req.clientId &&
+      code.redirectUri === req.redirectUri &&
+      code.accountId === req.accountId &&
+      code.codeChallengeMethod === 'S256' &&
+      typeof code.codeChallenge === 'string' &&
+      safeEqual(code.codeChallenge, expected);
+    try {
+      await code.consume();
+    } catch {
+      return null; // already used: the adapter revoked the grant
+    }
+    // Nothing may be issued from this grant later: the test ends here.
+    if (code.grantId) await (await this.provider.Grant.find(code.grantId))?.destroy();
+    if (!valid) return null;
+
+    const scopes = (code.scope ?? '').split(' ').filter((s) => s in SCOPE_CLAIMS);
+    const all = (await this.accountClaims(req.accountId)) ?? {};
+    const released: Record<string, unknown> = {
+      sub: this.subjectFor(req.organizationId, req.accountId),
+    };
+    for (const scope of scopes) {
+      for (const claim of SCOPE_CLAIMS[scope as keyof typeof SCOPE_CLAIMS]) {
+        if (claim in all) released[claim] = all[claim];
+      }
+    }
+    return { claims: released, scopes };
   }
 
   /** Idempotent, safe to run on every instance concurrently. */

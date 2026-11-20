@@ -32,3 +32,6 @@ export const env = {
     return required('API_INTERNAL_URL');
   },
 };
+
+/** The portal's own redirect URI for "Try sign-in" (ADR 0007); the API derives the same. */
+export const tryCallbackUrl = () => `${env.origin}/try/callback`;

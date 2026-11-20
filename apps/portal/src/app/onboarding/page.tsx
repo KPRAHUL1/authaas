@@ -1,20 +1,20 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { createOrganization, registerApplication } from '@/app/actions';
-import { Code } from '@/components/copy';
-import { AppCreated, OrgNameForm, RegisterAppForm } from '@/components/onboarding';
+import { createOrganization, registerApi, registerApplication } from '@/app/actions';
+import { ApiDetails } from '@/components/api-details';
+import { AppCreated, OrgNameForm, RegisterApiForm, RegisterAppForm } from '@/components/onboarding';
 import { ReadOnlyNote } from '@/components/page';
 import { api, getOrg, type Application, type Organization } from '@/lib/api';
 import { env } from '@/lib/env';
 import { sessionStore } from '@/lib/session';
-import { apiSnippet, TYPE_LABELS, type AppType } from '@/lib/snippets';
+import { TYPE_LABELS, type AppType, type ClientType } from '@/lib/snippets';
 import { ui } from '@/lib/ui';
 
 const STEPS = ['Organization', 'App type', 'App details', 'Done'];
 
 const CHOICES: {
-  key: AppType | 'API';
+  key: AppType;
   title: string;
   when: string;
   how: string;
@@ -41,17 +41,17 @@ const CHOICES: {
     key: 'API',
     title: 'API',
     when: 'A backend that only receives calls from your apps and needs to know who is calling.',
-    how: 'Resource: checks tokens, does not sign users in itself.',
+    how: 'Resource: verifies JWT access tokens from your apps, does not sign users in itself.',
   },
 ];
 
-const DEFAULT_REDIRECT: Record<AppType, string> = {
+const DEFAULT_REDIRECT: Record<ClientType, string> = {
   WEB: 'http://localhost:8080/callback',
   SPA: 'http://localhost:5173/callback',
   NATIVE: 'com.example.myapp:/callback',
 };
 
-const isAppType = (v: string | undefined): v is AppType =>
+const isAppType = (v: string | undefined): v is ClientType =>
   v === 'WEB' || v === 'SPA' || v === 'NATIVE';
 
 function Progress({ current }: { current: number }) {
@@ -131,6 +131,26 @@ export default async function OnboardingPage({
 
   if (step === 'done' && appId) {
     const app = await api<Application>(`/v1/organizations/${orgId}/applications/${appId}`);
+    if (app.type === 'API' && app.identifier) {
+      return (
+        <div className="mx-auto max-w-3xl">
+          <Progress current={3} />
+          <StepHeading title="Your API is registered">
+            Your apps can now ask for access tokens for {app.name}. Verify them in the API with the
+            code below. These values are also on the API’s page any time.
+          </StepHeading>
+          <ApiDetails identifier={app.identifier} issuer={env.issuer} docsUrl={env.docsUrl} />
+          <div className="flex flex-wrap gap-3">
+            <Link className={ui.primary} href={`/orgs/${orgId}/apps/${app.id}`}>
+              Open the API’s page
+            </Link>
+            <Link className={ui.secondary} href={`/onboarding?org=${orgId}&step=type`}>
+              Register the app that calls it
+            </Link>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="mx-auto max-w-3xl">
         <Progress current={3} />
@@ -141,7 +161,7 @@ export default async function OnboardingPage({
           orgId={orgId}
           appId={app.id}
           clientId={app.clientId}
-          type={app.type}
+          type={app.type as ClientType}
           redirectUri={app.redirectUris[0]}
           issuer={env.issuer}
           docsUrl={env.docsUrl}
@@ -162,29 +182,21 @@ export default async function OnboardingPage({
     );
   }
 
-  if (step === 'api') {
+  if (step === 'app' && type === 'API') {
     return (
       <div className="mx-auto max-w-3xl">
         <Progress current={2} />
-        <StepHeading title="Protect an API">
-          An API doesn’t need its own application yet. Register the app that signs users in, and
-          have your API check the access token it receives with the UserInfo endpoint.
+        <StepHeading title="Register your API">
+          Name it and choose its identifier. Your apps then ask for access tokens for it, and the
+          API checks them itself, without calling Authora.
         </StepHeading>
-        <section className={ui.cardStack}>
-          <Code block={apiSnippet(env.issuer)} />
-          <p className={ui.muted}>
-            A 401 means the token expired, was revoked, or the user removed your app’s access.{' '}
-            <a className={ui.a} href={`${env.docsUrl}/guides/protect-api/`}>
-              Read the API guide
-            </a>
-          </p>
-        </section>
-        <div className="flex flex-wrap items-center gap-4">
-          <Link className={ui.primary} href={q('type')}>
-            Register the app that signs users in
+        <RegisterApiForm action={registerApi.bind(null, orgId)} docsUrl={env.docsUrl} />
+        <p className="flex flex-wrap gap-4">
+          <Link className={ui.a} href={q('type')}>
+            ← Choose a different type
           </Link>
           {skip}
-        </div>
+        </p>
       </div>
     );
   }
@@ -225,10 +237,7 @@ export default async function OnboardingPage({
       <ul className="mb-6 grid gap-4 p-0 sm:grid-cols-2">
         {CHOICES.map((c) => (
           <li key={c.key} className="list-none">
-            <Link
-              href={c.key === 'API' ? q('api') : `${q('app')}&type=${c.key}`}
-              className={`${ui.choice} h-full`}
-            >
+            <Link href={`${q('app')}&type=${c.key}`} className={`${ui.choice} h-full`}>
               <span className="font-display text-[17px] font-semibold">{c.title}</span>
               <span className="text-[15px]">{c.when}</span>
               <span className={ui.help}>{c.how}</span>

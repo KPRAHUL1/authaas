@@ -35,6 +35,7 @@ function SecretOnce({ clientId, secret }: { clientId?: string; secret?: string }
 export function ApplicationSettingsForm({
   action,
   defaults,
+  nameOnly = false,
 }: {
   action: FormAction;
   defaults: {
@@ -43,6 +44,8 @@ export function ApplicationSettingsForm({
     postLogoutRedirectUris: string[];
     allowedOrigins: string[];
   };
+  /** APIs have no redirect URIs or origins. */
+  nameOnly?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   return (
@@ -59,34 +62,38 @@ export function ApplicationSettingsForm({
           maxLength={100}
         />
       </label>
-      <label className={ui.label}>
-        Redirect URIs
-        <textarea
-          className={ui.textarea}
-          name="redirectUris"
-          defaultValue={defaults.redirectUris.join('\n')}
-          rows={3}
-          required
-        />
-      </label>
-      <label className={ui.label}>
-        Post-logout redirect URIs
-        <textarea
-          className={ui.textarea}
-          name="postLogoutRedirectUris"
-          defaultValue={defaults.postLogoutRedirectUris.join('\n')}
-          rows={2}
-        />
-      </label>
-      <label className={ui.label}>
-        Allowed CORS origins
-        <textarea
-          className={ui.textarea}
-          name="allowedOrigins"
-          defaultValue={defaults.allowedOrigins.join('\n')}
-          rows={2}
-        />
-      </label>
+      {!nameOnly && (
+        <>
+          <label className={ui.label}>
+            Redirect URIs
+            <textarea
+              className={ui.textarea}
+              name="redirectUris"
+              defaultValue={defaults.redirectUris.join('\n')}
+              rows={3}
+              required
+            />
+          </label>
+          <label className={ui.label}>
+            Post-logout redirect URIs
+            <textarea
+              className={ui.textarea}
+              name="postLogoutRedirectUris"
+              defaultValue={defaults.postLogoutRedirectUris.join('\n')}
+              rows={2}
+            />
+          </label>
+          <label className={ui.label}>
+            Allowed CORS origins
+            <textarea
+              className={ui.textarea}
+              name="allowedOrigins"
+              defaultValue={defaults.allowedOrigins.join('\n')}
+              rows={2}
+            />
+          </label>
+        </>
+      )}
       <button className={ui.primary} type="submit" disabled={pending}>
         Save
       </button>
@@ -101,6 +108,34 @@ export function ApplicationSettingsForm({
         </p>
       )}
     </form>
+  );
+}
+
+/** Switches the portal's "Try sign-in" callback on or off for an app (needs step-up). */
+export function TrySignInToggle({
+  enabled,
+  action,
+}: {
+  enabled: boolean;
+  action: (enabled: boolean) => Promise<ActionState>;
+}) {
+  const [state, setState] = useState<ActionState>({});
+  const [pending, start] = useTransition();
+  return (
+    <div className={ui.stack}>
+      <button
+        className={ui.secondary}
+        disabled={pending}
+        onClick={() => start(async () => setState(await action(!enabled)))}
+      >
+        {enabled ? 'Disable Try sign-in' : 'Enable Try sign-in'}
+      </button>
+      {state.error && (
+        <p className={ui.error} role="alert">
+          {state.error}
+        </p>
+      )}
+    </div>
   );
 }
 

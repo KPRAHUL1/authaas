@@ -18,6 +18,11 @@ export interface AuthClientOptions {
   redirectUri: string;
   /** Defaults to "openid profile". Add "offline_access" to receive a refresh token. */
   scope?: string;
+  /**
+   * Identifier of one of your organization's APIs (RFC 8707). The access token is then a JWT
+   * for that API (its `aud`), checked by the API itself; it no longer works at UserInfo.
+   */
+  resource?: string;
 }
 
 /** Per-login secrets. Keep server-side (or in an encrypted, HttpOnly cookie) between redirects. */
@@ -88,6 +93,7 @@ export async function createAuthClient(options: AuthClientOptions) {
         state: transaction.state,
         nonce: transaction.nonce,
         ...(prompt ? { prompt } : {}),
+        ...(options.resource ? { resource: options.resource } : {}),
         ...(extra.loginHint ? { login_hint: extra.loginHint } : {}),
       });
       return { url: url.href, transaction };

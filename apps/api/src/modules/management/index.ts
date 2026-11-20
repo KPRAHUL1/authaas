@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConsentModule } from '../consent/index.js';
 import { IdentityModule } from '../identity/index.js';
 import { KeysModule } from '../keys/index.js';
+import { OidcModule } from '../oidc/index.js';
 import { ApplicationService } from './application.service.js';
 import { AccessTokenGuard, OrgMemberGuard } from './guards.js';
 import { RolesGuard } from './permissions.js';
@@ -15,7 +16,7 @@ import {
 
 /** Management API used by the developer portal. */
 @Module({
-  imports: [ConsentModule, IdentityModule, KeysModule],
+  imports: [ConsentModule, IdentityModule, KeysModule, OidcModule],
   controllers: [
     MeController,
     OrganizationsController,

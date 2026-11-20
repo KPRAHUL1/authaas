@@ -68,6 +68,27 @@ export const loginStore = {
   clear: () => clear('portal_login'),
 };
 
+/** "Try sign-in" (ADR 0007): PKCE verifier and state between the redirect and /try/callback. */
+export const tryStore = {
+  get: () =>
+    read<{ orgId: string; appId: string; codeVerifier: string; state: string }>('portal_try'),
+  set: (t: { orgId: string; appId: string; codeVerifier: string; state: string }) =>
+    write('portal_try', t, 600),
+  clear: () => clear('portal_try'),
+};
+
+/** The outcome of the last "Try sign-in", shown once on the app's try page (5 minutes). */
+export interface TryOutcome {
+  appId: string;
+  claims?: Record<string, unknown>;
+  scopes?: string[];
+  error?: string;
+}
+export const tryResultStore = {
+  get: () => read<TryOutcome>('portal_try_result'),
+  set: (r: TryOutcome) => write('portal_try_result', r, 300),
+};
+
 /** Where to return after a step-up on the auth domain (see /account/step-up/done). */
 export const stepUpStore = {
   get: () => read<{ returnTo: string }>('portal_stepup'),

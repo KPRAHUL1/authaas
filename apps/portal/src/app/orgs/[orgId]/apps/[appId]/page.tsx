@@ -1,11 +1,23 @@
 import Link from 'next/link';
-import { deleteApplication, rotateSecret, updateApplication } from '@/app/actions';
+import {
+  deleteApplication,
+  rotateSecret,
+  setTrySignIn,
+  startTrySignIn,
+  updateApplication,
+} from '@/app/actions';
+import { ApiDetails } from '@/components/api-details';
 import { Code, CopyValue } from '@/components/copy';
-import { ApplicationSettingsForm, ConfirmButton, RotateSecretButton } from '@/components/forms';
+import {
+  ApplicationSettingsForm,
+  ConfirmButton,
+  RotateSecretButton,
+  TrySignInToggle,
+} from '@/components/forms';
 import { PageHeader, ReadOnlyNote } from '@/components/page';
 import { StepUpNotice } from '@/components/step-up';
 import { api, getOrg, type Application, type OrgUser } from '@/lib/api';
-import { env } from '@/lib/env';
+import { env, tryCallbackUrl } from '@/lib/env';
 import { defaultFramework, FRAMEWORKS, snippets, TYPE_LABELS } from '@/lib/snippets';
 import { ui } from '@/lib/ui';
 
@@ -25,17 +37,22 @@ export default async function ApplicationPage({
   ]);
   const canManage = org.role !== 'MEMBER';
   const here = `/orgs/${orgId}/apps/${appId}`;
-  // Sign-ins are counted per organization: until the first one, start on "Getting started".
+  // Sign-ins are counted per organization: until the first one, start on "Getting started"
+  // (always, for an API: its values and code are there).
   const tab =
     query.tab === 'settings' || query.tab === 'start'
       ? query.tab
-      : users.length === 0
+      : users.length === 0 || app.type === 'API'
         ? 'start'
         : 'settings';
+  const isApi = app.type === 'API';
   const fw =
     FRAMEWORKS.find((f) => f.key === query.fw) ??
-    FRAMEWORKS.find((f) => f.key === defaultFramework(app.type))!;
-  const redirectUri = app.redirectUris[0];
+    FRAMEWORKS.find((f) => f.key === defaultFramework(app.type === 'API' ? 'WEB' : app.type))!;
+  const tryUri = tryCallbackUrl();
+  const tryEnabled = app.redirectUris.includes(tryUri);
+  // The portal's test callback is never the app's own redirect URL.
+  const redirectUri = app.redirectUris.find((u) => u !== tryUri);
 
   return (
     <>
@@ -56,9 +73,11 @@ export default async function ApplicationPage({
           </>
         }
         description={
-          tab === 'start'
-            ? 'Add sign-in to your code with this app’s values, then sign in once to see it work.'
-            : 'Where Authora may send users, and the app’s credentials.'
+          isApi
+            ? 'Your apps request access tokens for this API; the API checks them itself.'
+            : tab === 'start'
+              ? 'Add sign-in to your code with this app’s values, then sign in once to see it work.'
+              : 'Where Authora may send users, and the app’s credentials.'
         }
       />
 
@@ -80,7 +99,42 @@ export default async function ApplicationPage({
         ))}
       </nav>
 
-      {tab === 'start' ? (
+      {isApi && app.identifier ? (
+        tab === 'start' ? (
+          <ApiDetails identifier={app.identifier} issuer={env.issuer} docsUrl={env.docsUrl} />
+        ) : canManage ? (
+          <>
+            <ApplicationSettingsForm
+              action={updateApplication.bind(null, orgId, appId)}
+              defaults={{
+                name: app.name,
+                redirectUris: [],
+                postLogoutRedirectUris: [],
+                allowedOrigins: [],
+              }}
+              nameOnly
+            />
+            <section className={ui.cardStack}>
+              <h2 className={ui.h2}>Danger zone</h2>
+              <p className={ui.muted}>
+                After deleting the API, apps can no longer get tokens for it. Tokens already issued
+                stay valid until they expire (at most 15 minutes).
+              </p>
+              <div>
+                <ConfirmButton
+                  action={deleteApplication.bind(null, orgId, appId)}
+                  label="Delete API"
+                  confirm={`Delete ${app.name}? This cannot be undone.`}
+                />
+              </div>
+            </section>
+          </>
+        ) : (
+          <ReadOnlyNote>
+            You have read-only access to this API. Ask an admin or owner to change it.
+          </ReadOnlyNote>
+        )
+      ) : isApi ? null : tab === 'start' ? (
         <>
           <section className={ui.cardStack} aria-labelledby="values-heading">
             <h2 id="values-heading" className={ui.h2}>
@@ -147,7 +201,7 @@ export default async function ApplicationPage({
             {snippets(fw.key, {
               issuer: env.issuer,
               clientId: app.clientId,
-              type: app.type,
+              type: app.type as Exclude<Application['type'], 'API'>,
               redirectUri,
             }).map((b) => (
               <Code key={b.title} block={b} />
@@ -171,6 +225,29 @@ export default async function ApplicationPage({
               </Link>
               {users.length > 0 ? ' (this organization already has sign-ins).' : '.'}
             </p>
+            {canManage &&
+              (tryEnabled ? (
+                <form
+                  action={startTrySignIn.bind(null, orgId, appId)}
+                  className="flex flex-wrap items-center gap-3"
+                >
+                  <button className={ui.secondary} type="submit">
+                    Try sign-in
+                  </button>
+                  <span className={ui.help}>
+                    Or run this app’s hosted sign-in now, without your code, and see what it would
+                    receive.
+                  </span>
+                </form>
+              ) : (
+                <p className={ui.help}>
+                  To test sign-in before writing code, turn on Try sign-in under{' '}
+                  <Link className={ui.a} href={`${here}?tab=settings`}>
+                    Settings
+                  </Link>
+                  .
+                </p>
+              ))}
           </section>
         </>
       ) : (
@@ -214,6 +291,23 @@ export default async function ApplicationPage({
               <RotateSecretButton action={rotateSecret.bind(null, orgId, appId)} />
             )}
           </section>
+
+          {canManage && (
+            <section className={ui.cardStack} aria-labelledby="try-settings-heading">
+              <h2 id="try-settings-heading" className={ui.h2}>
+                Try sign-in
+              </h2>
+              <p className={ui.p}>
+                Lets admins run this app’s real hosted sign-in from the portal and see the claims it
+                would receive. It adds <code className={ui.code}>{tryUri}</code> to the redirect
+                URIs below; the portal never receives tokens for your app.
+              </p>
+              <TrySignInToggle
+                enabled={tryEnabled}
+                action={setTrySignIn.bind(null, orgId, appId)}
+              />
+            </section>
+          )}
 
           {canManage ? (
             <>

@@ -17,10 +17,95 @@ For most apps the simplest secure design is:
 
 No Authora token needs to reach your API at all.
 
-## Calling your API with an Authora access token
+## A separate API with JWT access tokens
 
-Access tokens issued to your apps are **opaque** and are meant for the UserInfo endpoint. If a
-separate service must check who is calling, have it call UserInfo with the token:
+When a single-page app, a mobile app or another service calls your API directly, register the
+API in the portal (**Register an application → API**) with a name and an **identifier**. Your
+apps then ask for access tokens for it, and the API verifies them itself, without calling
+Authora.
+
+### Choose an identifier
+
+The identifier is the token's audience (`aud`). It is a name, compared exactly as typed, and
+cannot be changed later:
+
+- usually your API's URL, such as `https://api.example.com`, or a URN such as
+  `urn:example:orders`;
+- `https` only; `http` is allowed for `localhost` in development APIs;
+- no query (`?`), fragment (`#`) or wildcard;
+- **unique across Authora**. Every organization shares one issuer, so two APIs with the same
+  identifier could accept each other's tokens. If yours is taken, choose another one (for
+  example add a path).
+
+Only apps of the organization that registered the API can get tokens for it; requests from
+other organizations' apps are refused with `invalid_target`.
+
+### Ask for a token from your app
+
+Add the `resource` parameter ([RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)) to the
+authorization request. With the Node SDK:
+
+```ts
+const auth = await createAuthClient({
+  issuer: 'https://auth.example.com/oidc',
+  clientId: 'app_...',
+  clientSecret: process.env.AUTHORA_CLIENT_SECRET, // web apps only
+  redirectUri: 'https://app.example.com/callback',
+  resource: 'https://api.example.com',
+});
+
+// After finishLogin(...), session.accessToken is a JWT for the API:
+await fetch('https://api.example.com/orders', {
+  headers: { authorization: `Bearer ${session.accessToken}` },
+});
+```
+
+Other clients add `resource=https://api.example.com` to the authorization URL; the token
+endpoint then issues the access token for that API, and refreshing keeps it. Such an access
+token is for your API only: it does not work at UserInfo.
+
+### Verify the token in your API
+
+The access token is a signed JWT ([RFC 9068](https://www.rfc-editor.org/rfc/rfc9068), header
+`typ: at+jwt`, `RS256`). Verify it against the issuer's keys with any JOSE library, for example
+[`jose`](https://github.com/panva/jose):
+
+```ts
+import { createRemoteJWKSet, jwtVerify } from 'jose';
+
+const jwks = createRemoteJWKSet(new URL('https://auth.example.com/oidc/jwks'));
+
+export async function verifyAccessToken(authorization: string | undefined) {
+  const token = authorization?.match(/^Bearer (.+)$/)?.[1];
+  if (!token) throw new Error('Missing bearer token');
+  const { payload } = await jwtVerify(token, jwks, {
+    issuer: 'https://auth.example.com/oidc',
+    audience: 'https://api.example.com',
+    typ: 'at+jwt',
+    algorithms: ['RS256'],
+  });
+  return { sub: payload.sub!, clientId: payload.client_id as string, scope: payload.scope };
+}
+```
+
+| Claim       | Meaning                                                                |
+| ----------- | ---------------------------------------------------------------------- |
+| `iss`       | Your issuer                                                            |
+| `aud`       | Your API's identifier: always check it                                 |
+| `sub`       | The user, the same pairwise value your organization's apps see         |
+| `client_id` | The app that requested the token                                       |
+| `scope`     | The OpenID scopes the user allowed, such as `openid email`             |
+| `exp`       | 15 minutes after issue; there is no revocation check, so keep it short |
+
+<Callout type="note">
+  Custom API permissions (scopes such as `read:orders`) and machine-to-machine tokens (client
+  credentials) are not available yet. Keep permissions in your database, keyed by `sub`.
+</Callout>
+
+## Checking an opaque access token
+
+Apps that do not ask for a `resource` get an **opaque** access token, meant for the UserInfo
+endpoint. A service can also check who is calling by calling UserInfo with it:
 
 ```ts
 const res = await fetch('https://auth.example.com/oidc/me', {
@@ -30,13 +115,7 @@ if (res.status === 401) throw new Error('Token is invalid, expired or revoked');
 const { sub } = await res.json();
 ```
 
-A `401` means the token expired, was revoked, or the user removed your app's access. Cache
-results for no longer than the token's lifetime (10 minutes) if you need to reduce calls.
-
-<Callout type="note">
-  JWT access tokens for your own APIs (resource indicators) and token introspection are not
-  available to customer applications yet.
-</Callout>
+A `401` means the token expired, was revoked, or the user removed your app's access.
 
 ## Authorization in your app
 

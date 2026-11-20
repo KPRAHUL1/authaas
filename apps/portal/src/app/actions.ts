@@ -6,13 +6,14 @@ import {
   ErrorCodes,
   updateApplicationSchema,
 } from '@authaas/shared';
+import { createAuthClient } from '@authaas/sdk-node';
 import { revalidatePath } from 'next/cache';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { api, ApiError, type Application } from '@/lib/api';
-import { env } from '@/lib/env';
+import { api, ApiError, getOrg, type Application } from '@/lib/api';
+import { env, tryCallbackUrl } from '@/lib/env';
 import { safeReturnTo } from '@/lib/return-to';
-import { stepUpStore } from '@/lib/session';
+import { stepUpStore, tryStore } from '@/lib/session';
 
 export interface ActionState {
   error?: string;
@@ -30,7 +31,7 @@ export interface ActionState {
   values?: Record<string, string>;
 }
 
-export type FieldErrors = Partial<Record<'name' | 'redirectUri', string>>;
+export type FieldErrors = Partial<Record<'name' | 'redirectUri' | 'identifier', string>>;
 
 const lines = (v: FormDataEntryValue | null) =>
   String(v ?? '')
@@ -128,6 +129,53 @@ export async function registerApplication(
   }
 }
 
+/** Onboarding step 3 for an API: a name and the identifier its access tokens carry as `aud`. */
+export async function registerApi(
+  orgId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const values = {
+    name: String(formData.get('name') ?? ''),
+    identifier: String(formData.get('identifier') ?? '').trim(),
+    environment: String(formData.get('environment') ?? ''),
+  };
+  const parsed = createApplicationSchema.safeParse({
+    name: values.name,
+    type: 'API',
+    environment: values.environment || undefined,
+    identifier: values.identifier,
+  });
+  if (!parsed.success) {
+    const fieldErrors: FieldErrors = {};
+    for (const issue of parsed.error.issues) {
+      if (issue.path[0] === 'name') fieldErrors.name = 'Enter a name of 2 to 100 characters.';
+      else if (issue.path[0] === 'identifier')
+        fieldErrors.identifier =
+          'Enter an https URL such as https://api.example.com, or a urn:, with no ?, # or *.';
+      else return { values, error: 'Choose an environment and try again.' };
+    }
+    return { values, fieldErrors };
+  }
+  let id: string;
+  try {
+    ({ id } = await api<Application>(`/v1/organizations/${orgId}/applications`, {
+      method: 'POST',
+      body: parsed.data,
+    }));
+  } catch (err) {
+    // Beyond the schema, the API checks reserved, http and already-registered identifiers.
+    if (
+      err instanceof ApiError &&
+      (err.code === ErrorCodes.VALIDATION_FAILED || err.code === ErrorCodes.CONFLICT)
+    )
+      return { values, fieldErrors: { identifier: err.message } };
+    return { ...failure(err), values };
+  }
+  revalidatePath(`/orgs/${orgId}`, 'layout');
+  redirect(`/onboarding?org=${orgId}&step=done&app=${id}`);
+}
+
 /** Hides the setup checklist on an organization's overview, for this browser. */
 export async function dismissChecklist(orgId: string) {
   if (!/^[\w-]{1,64}$/.test(orgId)) return;
@@ -147,11 +195,13 @@ export async function updateApplication(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  // An API's form has only the name.
+  const list = (key: string) => (formData.has(key) ? lines(formData.get(key)) : undefined);
   const parsed = updateApplicationSchema.safeParse({
     name: formData.get('name'),
-    redirectUris: lines(formData.get('redirectUris')),
-    postLogoutRedirectUris: lines(formData.get('postLogoutRedirectUris')),
-    allowedOrigins: lines(formData.get('allowedOrigins')),
+    redirectUris: list('redirectUris'),
+    postLogoutRedirectUris: list('postLogoutRedirectUris'),
+    allowedOrigins: list('allowedOrigins'),
   });
   if (!parsed.success)
     return {
@@ -181,6 +231,59 @@ export async function rotateSecret(orgId: string, appId: string): Promise<Action
   } catch (err) {
     return failure(err);
   }
+}
+
+/**
+ * "Try sign-in" (ADR 0007), switched on per app: adds or removes the portal's test callback in
+ * the app's redirect URIs through the normal, step-up-protected settings change.
+ */
+export async function setTrySignIn(
+  orgId: string,
+  appId: string,
+  enabled: boolean,
+): Promise<ActionState> {
+  const path = `/v1/organizations/${orgId}/applications/${appId}`;
+  try {
+    const app = await api<Application>(path);
+    const others = app.redirectUris.filter((u) => u !== tryCallbackUrl());
+    await api(path, {
+      method: 'PATCH',
+      body: { redirectUris: enabled ? [...others, tryCallbackUrl()] : others },
+    });
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath(`/orgs/${orgId}/apps/${appId}`);
+  return { ok: true };
+}
+
+/**
+ * Starts the app's real hosted sign-in with Authorization Code + PKCE, sent to the portal's
+ * test callback. The verifier stays in this browser's encrypted cookie; the API redeems the
+ * code for claims only, for admins of the app's organization.
+ */
+export async function startTrySignIn(orgId: string, appId: string) {
+  const [org, app] = await Promise.all([
+    getOrg(orgId),
+    api<Application>(`/v1/organizations/${orgId}/applications/${appId}`),
+  ]);
+  const page = `/orgs/${orgId}/apps/${appId}`;
+  if (org.role === 'MEMBER' || app.type === 'API' || !app.redirectUris.includes(tryCallbackUrl()))
+    redirect(`${page}?tab=settings`);
+  const client = await createAuthClient({
+    issuer: env.issuer,
+    clientId: app.clientId,
+    redirectUri: tryCallbackUrl(),
+    scope: 'openid profile email',
+  });
+  const { url, transaction } = await client.startLogin();
+  await tryStore.set({
+    orgId,
+    appId,
+    codeVerifier: transaction.codeVerifier,
+    state: transaction.state,
+  });
+  redirect(url);
 }
 
 export async function deleteApplication(orgId: string, appId: string) {

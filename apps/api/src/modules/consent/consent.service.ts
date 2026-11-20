@@ -23,8 +23,10 @@ export interface ConsentPrompt {
 export class ConsentService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** Includes scopes requested for an API (resource indicator), which are OpenID scopes too. */
   requestedScopes(prompt: ConsentPrompt): string[] {
-    return [...new Set(prompt.details.missingOIDCScope ?? [])];
+    const { missingOIDCScope = [], missingResourceScopes = {} } = prompt.details;
+    return [...new Set([...missingOIDCScope, ...Object.values(missingResourceScopes).flat()])];
   }
 
   /**

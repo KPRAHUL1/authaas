@@ -41,7 +41,7 @@ export default async function ApplicationsPage({ params }: { params: Promise<{ o
               <th className={ui.th}>Name</th>
               <th className={ui.th}>Type</th>
               <th className={ui.th}>Environment</th>
-              <th className={ui.th}>Client ID</th>
+              <th className={ui.th}>Client ID / identifier</th>
             </tr>
           </thead>
           <tbody>
@@ -55,7 +55,7 @@ export default async function ApplicationsPage({ params }: { params: Promise<{ o
                 <td className={ui.td}>{TYPE_LABELS[a.type]}</td>
                 <td className={ui.td}>{a.environment.toLowerCase()}</td>
                 <td className={ui.td}>
-                  <code className={ui.code}>{a.clientId}</code>
+                  <code className={ui.code}>{a.identifier ?? a.clientId}</code>
                 </td>
               </tr>
             ))}

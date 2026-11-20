@@ -167,3 +167,50 @@ test('an owner invites a teammate, who joins as a read-only member', async ({ br
   await expect(bob.getByRole('link', { name: 'Register an application' })).toBeVisible();
   await bobContext.close();
 });
+
+test('an admin registers an API and runs Try sign-in for a web app', async ({ page }) => {
+  await withPasskeyDevice(page);
+  await page.goto(PORTAL);
+  await page.click('#portal-login');
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  await page.getByLabel('Name').fill('Ada Lovelace');
+  await page.getByRole('button', { name: 'Create a passkey' }).click();
+  await page.getByRole('button', { name: 'Skip for now' }).click();
+  await page.getByLabel('Organization name').fill('Engines Ltd');
+  await page.getByRole('button', { name: 'Continue' }).click();
+
+  // An API: name and identifier; the done step shows how to verify its tokens.
+  await page.getByRole('link', { name: /^API/ }).click();
+  await page.getByLabel('API name').fill('Orders API');
+  const identifier = `https://api-${Date.now()}.engines.example`;
+  await page.getByLabel('Identifier').fill(identifier);
+  await page.getByRole('button', { name: 'Create API' }).click();
+  await expect(page.getByRole('heading', { name: 'Your API is registered' })).toBeVisible();
+  await expect(page.locator('#api-identifier')).toHaveText(identifier);
+  await expect(page.getByText(`audience: '${identifier}'`)).toBeVisible();
+  await expect(page.getByText(`resource: '${identifier}'`)).toBeVisible();
+
+  // A web app, then Try sign-in: enabling it changes redirect URIs, so it needs step-up.
+  await page.getByRole('link', { name: 'Register the app that calls it' }).click();
+  await page.getByRole('link', { name: /^Web app/ }).click();
+  await page.getByLabel('App name').fill('Engines Web');
+  await page.getByLabel('Redirect URL').fill('https://engines.example/callback');
+  await page.getByRole('button', { name: 'Create application' }).click();
+  await page.getByRole('link', { name: 'Open the app’s getting-started page' }).click();
+  await expect(page.getByText('turn on Try sign-in under')).toBeVisible();
+  await page.getByRole('link', { name: 'Settings', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Confirm it’s you' }).click();
+  await page.getByRole('button', { name: 'Verify with a passkey' }).click();
+  await expect(page.getByText(/^Verified until/)).toBeVisible();
+  await page.getByRole('button', { name: 'Enable Try sign-in' }).click();
+  await expect(page.getByRole('button', { name: 'Disable Try sign-in' })).toBeVisible();
+  await expect(page.getByLabel('Redirect URIs', { exact: true })).toHaveValue(/\/try\/callback$/m);
+
+  await page.getByRole('link', { name: 'Getting started' }).click();
+  await page.getByRole('button', { name: 'Try sign-in' }).click();
+  // The real hosted login: already signed in, so only the consent screen is left.
+  await page.getByRole('button', { name: 'Allow' }).click();
+  await expect(page.getByRole('heading', { name: 'Signed in ✓' })).toBeVisible();
+  await expect(page.locator('#try-claims')).toContainText('sub');
+  expect(new URL(page.url()).pathname).toMatch(/^\/orgs\/[\w-]+\/apps\/[\w-]+\/try$/);
+});

@@ -39,7 +39,7 @@ the likely first candidates).
 | Recovery codes (hashed), recovery requests   | PostgreSQL | Durable: codes are long-lived, waits last 24 hours   |
 | WebAuthn challenges, OTPs, rate limits       | Redis      | Short-lived, atomic `GETDEL` / `INCR`                |
 | Step-up timestamps, ceremonies and codes     | Redis      | 5-minute lifetime, server-side only                  |
-| Portal access-token revocation watermarks    | Redis      | Outlive the 15-minute tokens they revoke             |
+| Portal access-token revocation watermarks    | Redis      | Outlive the 10-minute tokens they revoke             |
 | Signing keys                                 | PostgreSQL | Encrypted under KMS; rotation keeps old keys in JWKS |
 | Audit events                                 | PostgreSQL | Append-only, enforced by a database trigger          |
 
@@ -64,4 +64,9 @@ the likely first candidates).
 - Tenants are isolated by a guard on every `:orgId` route (non-members get 404) and by
   queries that always include the organization id. Integration tests attack every route.
 - Client secrets are stored as SHA-256 of 256-bit random values; plaintext is shown once.
+- JWT access tokens are issued only for the management API (first-party portal) and for a
+  customer's API resources (ADR 0008) to that organization's own apps; identifiers are unique
+  platform-wide.
+- "Try sign-in" redeems a code for claims only, never tokens, for admins of the app's
+  organization, through a callback they enabled with step-up (ADR 0007).
 - Tokens, cookies and query strings are never logged.

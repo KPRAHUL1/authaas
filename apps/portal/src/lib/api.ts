@@ -62,16 +62,23 @@ export interface Organization {
 export interface Application {
   id: string;
   name: string;
-  type: 'WEB' | 'SPA' | 'NATIVE';
+  type: 'WEB' | 'SPA' | 'NATIVE' | 'API';
   environment: 'DEVELOPMENT' | 'PRODUCTION';
   status: string;
   clientId: string;
+  /** APIs only: the access-token audience. */
+  identifier: string | null;
   hasSecret: boolean;
   secretRotatedAt: string | null;
   redirectUris: string[];
   postLogoutRedirectUris: string[];
   allowedOrigins: string[];
   createdAt: string;
+}
+/** What "Try sign-in" learned: the claims the app would receive. No tokens. */
+export interface TrySignInResult {
+  claims: Record<string, unknown>;
+  scopes: string[];
 }
 export interface Passkey {
   id: string;

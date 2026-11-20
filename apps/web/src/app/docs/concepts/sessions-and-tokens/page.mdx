@@ -7,13 +7,14 @@ across apps) and **your app's own session**. Authora tokens connect them.
 
 ## Token lifetimes
 
-| Artifact           | Lifetime   | Notes                                                    |
-| ------------------ | ---------- | -------------------------------------------------------- |
-| Authorization code | 60 seconds | Single use; replay revokes tokens issued from it         |
-| ID token           | 60 minutes | RS256-signed JWT; validate and then rely on your session |
-| Access token       | 10 minutes | Opaque; use it at UserInfo                               |
-| Refresh token      | 14 days    | Only with `offline_access`; rotates on every use         |
-| Authora session    | 14 days    | Lets the user sign in to other apps without re-verifying |
+| Artifact           | Lifetime   | Notes                                                         |
+| ------------------ | ---------- | ------------------------------------------------------------- |
+| Authorization code | 60 seconds | Single use; replay revokes tokens issued from it              |
+| ID token           | 60 minutes | RS256-signed JWT; validate and then rely on your session      |
+| Access token       | 10 minutes | Opaque; use it at UserInfo                                    |
+| API access token   | 15 minutes | JWT for one of your APIs ([guide](/docs/guides/protect-api/)) |
+| Refresh token      | 14 days    | Only with `offline_access`; rotates on every use              |
+| Authora session    | 14 days    | Lets the user sign in to other apps without re-verifying      |
 
 ## Validating the ID token
 

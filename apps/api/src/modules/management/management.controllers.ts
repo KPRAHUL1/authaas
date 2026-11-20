@@ -21,6 +21,7 @@ import {
   startContactVerificationSchema,
   stepUpRedeemSchema,
   stepUpStartSchema,
+  trySignInExchangeSchema,
   updateApplicationSchema,
 } from '@authaas/shared';
 import type { Request } from 'express';
@@ -41,6 +42,7 @@ import {
   StepUpService,
   UserService,
 } from '../identity/index.js';
+import { OidcService } from '../oidc/index.js';
 import { ApplicationService, toApplicationView } from './application.service.js';
 import { AccessTokenGuard, OrgMemberGuard } from './guards.js';
 import { atLeast, RequireRole, RolesGuard } from './permissions.js';
@@ -456,6 +458,8 @@ export class ApplicationsController {
     private readonly apps: ApplicationService,
     private readonly stepUp: StepUpService,
     private readonly audit: AuditService,
+    private readonly oidc: OidcService,
+    private readonly limiter: RateLimiter,
   ) {}
 
   @Get()
@@ -470,7 +474,10 @@ export class ApplicationsController {
       orgId(req),
       parse(createApplicationSchema, body),
     );
-    await this.record(req, 'application.created', app.id);
+    await this.record(req, 'application.created', app.id, {
+      type: app.type,
+      ...(app.identifier ? { identifier: app.identifier } : {}),
+    });
     return { ...toApplicationView(app), clientSecret };
   }
 
@@ -509,6 +516,52 @@ export class ApplicationsController {
     return { ...toApplicationView(app), clientSecret };
   }
 
+  /**
+   * "Try sign-in" (ADR 0007): the portal sends the code its test callback received, with the
+   * PKCE verifier only the starting browser's portal session holds. Returns the claims the
+   * app would receive; no token is issued. Admins only, for apps of their organization.
+   */
+  @RequireRole('ADMIN')
+  @Post(':id/try-sign-in')
+  @HttpCode(200)
+  async trySignIn(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
+    const { code, codeVerifier } = parse(trySignInExchangeSchema, body);
+    const app = await this.apps.get(orgId(req), id);
+    await this.limiter.consume({
+      name: 'try-sign-in',
+      key: userId(req),
+      max: 20,
+      windowSeconds: 600,
+    });
+    const result =
+      app.type === 'API' || app.firstParty
+        ? null
+        : await this.oidc.redeemTrySignIn({
+            code,
+            codeVerifier,
+            clientId: app.clientId,
+            organizationId: app.organizationId,
+            redirectUri: this.apps.tryCallbackUri,
+            accountId: userId(req),
+          });
+    await this.audit.record({
+      action: 'application.try_sign_in',
+      outcome: result ? 'SUCCESS' : 'FAILURE',
+      organizationId: orgId(req),
+      actorUserId: userId(req),
+      targetType: 'application',
+      targetId: app.id,
+      meta: requestMeta(req),
+    });
+    if (!result) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_FAILED,
+        'This sign-in could not be verified. It may have expired or been started elsewhere; try again.',
+      );
+    }
+    return result;
+  }
+
   @RequireRole('ADMIN')
   @Delete(':id')
   @HttpCode(204)
@@ -517,7 +570,7 @@ export class ApplicationsController {
     await this.record(req, 'application.deleted', id);
   }
 
-  private record(req: Request, action: string, id: string) {
+  private record(req: Request, action: string, id: string, metadata?: Record<string, string>) {
     return this.audit.record({
       action,
       outcome: 'SUCCESS',
@@ -525,6 +578,7 @@ export class ApplicationsController {
       actorUserId: userId(req),
       targetType: 'application',
       targetId: id,
+      metadata,
       meta: requestMeta(req),
     });
   }

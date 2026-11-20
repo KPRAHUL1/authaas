@@ -4,13 +4,15 @@
  * confidential apps read it from AUTHORA_CLIENT_SECRET.
  */
 
-export type AppType = 'WEB' | 'SPA' | 'NATIVE';
+/** Applications that sign users in; an API only receives their access tokens. */
+export type ClientType = 'WEB' | 'SPA' | 'NATIVE';
+export type AppType = ClientType | 'API';
 export type Framework = 'express' | 'nextjs' | 'spa' | 'native';
 
 export interface SnippetInput {
   issuer: string;
   clientId: string;
-  type: AppType;
+  type: ClientType;
   redirectUri: string | undefined;
 }
 
@@ -25,7 +27,7 @@ export const FRAMEWORKS: {
   /** Path of the matching guide under the docs base URL. */
   guide: string;
   /** The application type the guide is written for. */
-  forType: AppType;
+  forType: ClientType;
 }[] = [
   { key: 'express', label: 'Node / Express', guide: '/guides/express/', forType: 'WEB' },
   { key: 'nextjs', label: 'Next.js', guide: '/guides/nextjs/', forType: 'WEB' },
@@ -37,10 +39,11 @@ export const TYPE_LABELS: Record<AppType, string> = {
   WEB: 'Web app',
   SPA: 'Single-page app',
   NATIVE: 'Native / mobile app',
+  API: 'API',
 };
 
 /** The framework tab to open first for an application type. */
-export const defaultFramework = (type: AppType): Framework =>
+export const defaultFramework = (type: ClientType): Framework =>
   type === 'SPA' ? 'spa' : type === 'NATIVE' ? 'native' : 'express';
 
 /** Origin and callback path of an http(s) redirect URI, with the quickstart's defaults. */
@@ -217,12 +220,51 @@ const result = await authorize({
   }
 }
 
-/** For APIs: check who is calling with the UserInfo endpoint (see the protect-api guide). */
-export const apiSnippet = (issuer: string): CodeBlock => ({
-  title: 'api.ts',
-  code: `const res = await fetch('${issuer}/me', {
-  headers: { authorization: \`Bearer \${accessToken}\` },
+/** Where an API finds the keys that sign its access tokens (oidc-provider's jwks_uri). */
+export const jwksUrl = (issuer: string) => `${issuer}/jwks`;
+
+/**
+ * For an API resource: verify the JWT access tokens Authora issues for it, and have a client
+ * app ask for one with `resource` (matching the protect-api guide).
+ */
+export const apiSnippets = (issuer: string, identifier: string): CodeBlock[] => [
+  { title: 'Terminal', code: 'npm install jose' },
+  {
+    title: 'auth.ts (your API)',
+    code: `import { createRemoteJWKSet, jwtVerify } from 'jose';
+
+// Keys are cached and refreshed when Authora rotates them.
+const jwks = createRemoteJWKSet(new URL('${jwksUrl(issuer)}'));
+
+/** Returns the caller's claims, or throws if the token is not for this API. */
+export async function verifyAccessToken(authorization: string | undefined) {
+  const token = authorization?.match(/^Bearer (.+)$/)?.[1];
+  if (!token) throw new Error('Missing bearer token');
+  const { payload } = await jwtVerify(token, jwks, {
+    issuer: '${issuer}',
+    audience: '${identifier}',
+    typ: 'at+jwt',
+    algorithms: ['RS256'],
+  });
+  // sub: the same pairwise user id your apps see. client_id: the app that called you.
+  return { sub: payload.sub!, clientId: payload.client_id as string, scope: payload.scope };
+}`,
+  },
+  {
+    title: 'Calling the API from your app (Node SDK)',
+    code: `const auth = await createAuthClient({
+  issuer: '${issuer}',
+  clientId: 'your-app-client-id',
+  clientSecret: process.env.AUTHORA_CLIENT_SECRET, // web apps only
+  redirectUri: 'http://localhost:8080/callback',
+  resource: '${identifier}', // the access token is now a JWT for this API
 });
-if (res.status === 401) throw new Error('Token is invalid, expired or revoked');
-const { sub } = await res.json();`,
+
+// After finishLogin(...), call your API (its URL; the identifier is only a name):
+await fetch('https://your-api.example/orders', {
+  headers: { authorization: \`Bearer \${session.accessToken}\` },
 });
+
+// Without the SDK, add resource=${encodeURIComponent(identifier)} to the authorization request.`,
+  },
+];

@@ -4,7 +4,13 @@ import Link from 'next/link';
 import { useActionState, useEffect, type ReactNode } from 'react';
 import type { ActionState } from '@/app/actions';
 import { Code, CopyValue } from '@/components/copy';
-import { defaultFramework, FRAMEWORKS, snippets, TYPE_LABELS, type AppType } from '@/lib/snippets';
+import {
+  defaultFramework,
+  FRAMEWORKS,
+  snippets,
+  TYPE_LABELS,
+  type ClientType,
+} from '@/lib/snippets';
 import { ui } from '@/lib/ui';
 
 type FormAction = (prev: ActionState, formData: FormData) => Promise<ActionState>;
@@ -83,7 +89,7 @@ export function OrgNameForm({ action }: { action: FormAction }) {
   );
 }
 
-const REDIRECT_HELP: Record<AppType, string> = {
+const REDIRECT_HELP: Record<ClientType, string> = {
   WEB: 'The route on your server that finishes sign-in.',
   SPA: 'The page in your app that finishes sign-in. Its origin is also allowed to call the token endpoint.',
   NATIVE:
@@ -100,7 +106,7 @@ export function RegisterAppForm({
 }: {
   action: FormAction;
   orgId: string;
-  type: AppType;
+  type: ClientType;
   defaultRedirect: string;
   issuer: string;
   docsUrl: string;
@@ -199,6 +205,77 @@ export function RegisterAppForm({
   );
 }
 
+/** Step 3 for an API: a name and its identifier. The action continues to the done step. */
+export function RegisterApiForm({ action, docsUrl }: { action: FormAction; docsUrl: string }) {
+  const [state, formAction, pending] = useActionState(action, {});
+  const [nameError, idError] = [state.fieldErrors?.name, state.fieldErrors?.identifier];
+  return (
+    <form action={formAction} className={ui.cardStack} noValidate>
+      <Field id="api-name" label="API name" help="For you and your team." error={nameError}>
+        <input
+          id="api-name"
+          className={ui.input}
+          name="name"
+          required
+          minLength={2}
+          maxLength={100}
+          placeholder="Orders API"
+          defaultValue={state.values?.name}
+          aria-invalid={nameError ? true : undefined}
+          aria-describedby={describedBy('api-name', true, nameError)}
+        />
+      </Field>
+      <Field
+        id="api-identifier"
+        label="Identifier"
+        error={idError}
+        help={
+          <>
+            The audience (<code>aud</code>) of its access tokens, usually your API’s URL. It is a
+            name, compared exactly, unique across Authora and cannot be changed later. http works
+            only for localhost in development.{' '}
+            <a className={ui.a} href={`${docsUrl}/guides/protect-api/`}>
+              About API identifiers
+            </a>
+          </>
+        }
+      >
+        <input
+          id="api-identifier"
+          className={ui.textarea}
+          name="identifier"
+          required
+          placeholder="https://api.example.com"
+          defaultValue={state.values?.identifier}
+          spellCheck={false}
+          autoCapitalize="off"
+          aria-invalid={idError ? true : undefined}
+          aria-describedby={describedBy('api-identifier', true, idError)}
+        />
+      </Field>
+      <Field id="api-environment" label="Environment">
+        <select
+          id="api-environment"
+          className={ui.input}
+          name="environment"
+          defaultValue={state.values?.environment || 'DEVELOPMENT'}
+        >
+          <option value="DEVELOPMENT">Development</option>
+          <option value="PRODUCTION">Production</option>
+        </select>
+      </Field>
+      {state.error && (
+        <p className={ui.error} role="alert">
+          {state.error}
+        </p>
+      )}
+      <button className={`${ui.primary} self-start`} type="submit" disabled={pending}>
+        Create API
+      </button>
+    </form>
+  );
+}
+
 /** Step 4. The secret is passed only right after creation; it is never fetched again. */
 export function AppCreated({
   orgId,
@@ -215,7 +292,7 @@ export function AppCreated({
   appId: string;
   clientId: string;
   secret?: string;
-  type: AppType;
+  type: ClientType;
   redirectUri?: string;
   issuer: string;
   docsUrl: string;

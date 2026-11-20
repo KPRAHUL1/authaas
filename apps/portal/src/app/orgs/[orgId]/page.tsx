@@ -36,7 +36,8 @@ export default async function OrganizationPage({ params }: { params: Promise<{ o
   const invitations = canManage
     ? await api<Invitation[]>(`/v1/organizations/${orgId}/invitations`)
     : [];
-  const first = apps[0];
+  // Checklist links go to an app that signs users in (an API has no redirect URL).
+  const first = apps.find((a) => a.type !== 'API') ?? apps[0];
 
   const steps: Step[] = [
     { label: 'Organization created', done: true, hint: `${org.name} is set up.` },
