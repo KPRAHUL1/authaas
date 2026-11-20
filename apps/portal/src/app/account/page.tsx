@@ -23,7 +23,7 @@ export default async function AccountPage() {
   return (
     <>
       <h1 className={ui.h1}>Your account</h1>
-      <p className={ui.muted}>One AuthaaS identity signs you in to every app that uses AuthaaS.</p>
+      <p className={ui.muted}>One Authora identity signs you in to every app that uses Authora.</p>
 
       <section className={ui.cardStack}>
         <h2 className={ui.h2}>Passkeys</h2>

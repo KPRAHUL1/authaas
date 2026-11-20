@@ -16,7 +16,7 @@ const body = Hanken_Grotesk({ subsets: ['latin'], variable: '--font-hanken', dis
 const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-jetbrains', display: 'swap' });
 
 export const metadata: Metadata = {
-  title: 'AuthaaS Developer Portal',
+  title: 'Authora Developer Portal',
   other: { 'color-scheme': 'light' },
 };
 

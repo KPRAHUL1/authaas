@@ -44,8 +44,8 @@ export class OtpService {
     await this.notifications.send(
       target.type,
       target.value,
-      `Your AuthaaS code`,
-      `Your AuthaaS ${purpose} code is ${code}. It expires in 10 minutes. ` +
+      `Your Authora code`,
+      `Your Authora ${purpose} code is ${code}. It expires in 10 minutes. ` +
         `If you did not request this, you can ignore this message.`,
     );
   }

@@ -3,7 +3,7 @@
  * Set NEXT_PUBLIC_* when building for staging or production.
  */
 export const site = {
-  name: 'AuthaaS',
+  name: 'Authora',
   tagline: 'Passwordless authentication for every app',
   portalUrl: process.env.NEXT_PUBLIC_PORTAL_URL ?? 'http://localhost:3000',
   issuer: process.env.NEXT_PUBLIC_ISSUER ?? 'http://localhost:3001/oidc',

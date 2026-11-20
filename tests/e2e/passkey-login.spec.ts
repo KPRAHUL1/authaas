@@ -197,6 +197,6 @@ test('Acme Notes keeps each user’s notes private and protects its pages', asyn
   await expect(page.getByText('No notes yet.')).toBeVisible();
 
   await page.getByRole('link', { name: 'Settings' }).click();
-  await expect(page.getByRole('link', { name: 'Manage your AuthaaS account' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Manage your Authora account' })).toBeVisible();
   await ctx.close();
 });

@@ -29,7 +29,7 @@ export default async function AcceptInvitationPage({
     <section className={ui.cardStack}>
       <h1 className={ui.h1}>Join an organization</h1>
       <p>
-        You were invited to an organization on AuthaaS. Accepting works only if the invited email is
+        You were invited to an organization on Authora. Accepting works only if the invited email is
         verified on your account.
       </p>
       <AcceptInvitationForm action={acceptInvitation.bind(null, token)} />

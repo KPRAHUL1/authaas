@@ -2,8 +2,8 @@ export const metadata = { title: 'Sessions and tokens' };
 
 # Sessions and tokens
 
-There are two sessions: the user's **AuthaaS session** on the auth domain (single sign-on
-across apps) and **your app's own session**. AuthaaS tokens connect them.
+There are two sessions: the user's **Authora session** on the auth domain (single sign-on
+across apps) and **your app's own session**. Authora tokens connect them.
 
 ## Token lifetimes
 
@@ -13,7 +13,7 @@ across apps) and **your app's own session**. AuthaaS tokens connect them.
 | ID token           | 60 minutes | RS256-signed JWT; validate and then rely on your session |
 | Access token       | 10 minutes | Opaque; use it at UserInfo                               |
 | Refresh token      | 14 days    | Only with `offline_access`; rotates on every use         |
-| AuthaaS session    | 14 days    | Lets the user sign in to other apps without re-verifying |
+| Authora session    | 14 days    | Lets the user sign in to other apps without re-verifying |
 
 ## Validating the ID token
 
@@ -36,16 +36,16 @@ session.refreshToken = next.refreshToken; // always store the new one
 ```
 
 <Callout type="warning">
-  If an old refresh token is ever used again, AuthaaS assumes it was stolen and revokes the whole
+  If an old refresh token is ever used again, Authora assumes it was stolen and revokes the whole
   grant: every token for that sign-in stops working. Store refresh tokens server-side only.
 </Callout>
 
 ## Signing out
 
 - **Sign out of your app**: destroy your own session.
-- **Also end the AuthaaS session**: redirect to the end-session endpoint with the ID token and a
+- **Also end the Authora session**: redirect to the end-session endpoint with the ID token and a
   registered post-logout URI. The SDK's `logoutUrl(idToken, postLogoutRedirectUri)` builds it.
-  AuthaaS asks the user to confirm, then returns them to your app.
+  Authora asks the user to confirm, then returns them to your app.
 - **Revoke a token** you no longer need: `auth.revoke(token)`.
 
-Users can also revoke AuthaaS sessions themselves from their account.
+Users can also revoke Authora sessions themselves from their account.

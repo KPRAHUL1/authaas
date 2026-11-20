@@ -158,7 +158,7 @@ export class UserService {
     await Promise.all(
       contacts.map((c) =>
         this.notifications
-          .send(c.type, c.value, 'Security alert for your AuthaaS account', message)
+          .send(c.type, c.value, 'Security alert for your Authora account', message)
           .catch((err: unknown) =>
             this.logger.error({ err, userId }, 'Security notification failed'),
           ),

@@ -26,7 +26,7 @@ test('developer signs up, creates an organization and registers an application',
   await page.click('#portal-login');
 
   await expect(
-    page.getByRole('heading', { name: 'Sign in to AuthaaS Developer Portal' }),
+    page.getByRole('heading', { name: 'Sign in to Authora Developer Portal' }),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Create an account' }).click();
   await page.getByLabel('Name').fill('Grace Hopper');

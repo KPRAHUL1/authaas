@@ -1,5 +1,5 @@
 /**
- * "Acme Notes": a sample customer product that signs users in with AuthaaS.
+ * "Acme Notes": a sample customer product that signs users in with Authora.
  * Shows the complete integration: login redirect, callback, app session, protected pages,
  * refresh-token rotation and logout. Sessions and notes live in memory because this is a
  * demo; use your normal session store and database.
@@ -54,7 +54,7 @@ interface AppSession {
   refreshedAt?: Date;
 }
 const sessions = new Map<string, AppSession>();
-/** Notes per user, keyed by the pairwise `sub` AuthaaS gives this organization. */
+/** Notes per user, keyed by the pairwise `sub` Authora gives this organization. */
 const notes = new Map<string, Note[]>();
 const COOKIE = 'acme_sid';
 
@@ -176,7 +176,7 @@ app.post('/app/refresh', requireUser, async (req, res) => {
     }
     res.redirect('/app/profile');
   } catch {
-    // Access was removed in the AuthaaS account, or the token was reused: sign in again.
+    // Access was removed in the Authora account, or the token was reused: sign in again.
     delete s.user;
     delete s.tokens;
     res.redirect('/login');

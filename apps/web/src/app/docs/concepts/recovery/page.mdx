@@ -2,7 +2,7 @@ export const metadata = { title: 'Account recovery' };
 
 # Account recovery
 
-Passkeys can be lost with a device. AuthaaS lets users recover their account without creating a
+Passkeys can be lost with a device. Authora lets users recover their account without creating a
 weak back door, and your app does not need to do anything: recovery happens on hosted login.
 
 ## Recovery methods
@@ -19,7 +19,7 @@ account.
 ## How recovery works
 
 1. On hosted login the user chooses **Lost your passkey?** and enters a recovery address.
-2. AuthaaS sends a one-time code, but only if the address is registered. The response is
+2. Authora sends a one-time code, but only if the address is registered. The response is
    identical either way, so nobody can find out who has an account.
 3. After the code is confirmed, the user creates a **new passkey**. Recovery grants nothing
    else.
@@ -39,5 +39,5 @@ account.
 ## For your app
 
 Nothing changes: a recovered user signs in to your app with the same `sub`. If you show
-security information to users, you may link them to their AuthaaS account to review passkeys
+security information to users, you may link them to their Authora account to review passkeys
 and sessions.

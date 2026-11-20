@@ -2,13 +2,13 @@ export const metadata = { title: 'How sign-in works' };
 
 # How sign-in works
 
-AuthaaS is an OpenID Connect provider. Your app never sees a credential: it redirects the user
+Authora is an OpenID Connect provider. Your app never sees a credential: it redirects the user
 to hosted login and receives a short-lived code that only your app can exchange.
 
 ## The flow
 
 ```text
-Browser            Your app (backend)              AuthaaS (auth domain)
+Browser            Your app (backend)              Authora (auth domain)
    |  click Sign in     |                                   |
    |------------------->| 1. create PKCE verifier, state,   |
    |                    |    nonce; store them server-side  |
@@ -32,16 +32,16 @@ Browser            Your app (backend)              AuthaaS (auth domain)
    `code_challenge` (`S256`). Requests without PKCE, with `plain` PKCE or with an unregistered
    redirect URI are rejected.
 2. **Hosted login.** The user signs in with a passkey, or creates an account. If your app
-   asks for data the user has not yet approved, AuthaaS shows a
+   asks for data the user has not yet approved, Authora shows a
    [consent screen](/docs/concepts/scopes-and-consent/).
-3. **Callback.** AuthaaS redirects to your `redirect_uri` with `code`, your `state` and `iss`.
+3. **Callback.** Authora redirects to your `redirect_uri` with `code`, your `state` and `iss`.
    The code is single-use and expires after 60 seconds.
 4. **Token exchange.** Your backend posts the code and the PKCE `code_verifier` to
    `/oidc/token`, authenticating with its client secret (confidential apps) or with PKCE alone
    (public apps).
 5. **Tokens.** You receive an ID token (who signed in), an access token (for UserInfo) and,
    if you asked for `offline_access`, a refresh token.
-6. **Your session.** Validate the ID token, then create your own session. AuthaaS does not
+6. **Your session.** Validate the ID token, then create your own session. Authora does not
    decide what the user may do inside your app: authorization stays with you.
 
 ## Why this design

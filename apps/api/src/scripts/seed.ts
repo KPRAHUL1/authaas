@@ -30,11 +30,11 @@ async function upsertClient(data: Omit<Prisma.ApplicationUncheckedCreateInput, '
 }
 
 async function main() {
-  const platform = await upsertOrg('authaas-platform', 'AuthaaS Platform', true);
+  const platform = await upsertOrg('authaas-platform', 'Authora Platform', true);
   const portalOrigin = required('PORTAL_ORIGIN');
   await upsertClient({
     organizationId: platform.id,
-    name: 'AuthaaS Developer Portal',
+    name: 'Authora Developer Portal',
     type: 'WEB',
     environment: 'PRODUCTION',
     firstParty: true,

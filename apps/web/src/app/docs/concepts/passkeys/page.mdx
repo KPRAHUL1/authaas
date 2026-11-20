@@ -3,10 +3,10 @@ export const metadata = { title: 'Passkeys' };
 # Passkeys
 
 A passkey is a public-key credential (WebAuthn / FIDO2) stored on the user's device or in their
-password manager. Signing in means the device signs a fresh challenge from AuthaaS after the
+password manager. Signing in means the device signs a fresh challenge from Authora after the
 user unlocks it with a fingerprint, face or device PIN.
 
-## What AuthaaS stores
+## What Authora stores
 
 | Stored                             | Never stored                         |
 | ---------------------------------- | ------------------------------------ |
@@ -17,16 +17,16 @@ user unlocks it with a fingerprint, face or device PIN.
 
 ## How a sign-in is verified
 
-1. AuthaaS generates a random challenge, valid for 5 minutes and bound to this sign-in.
+1. Authora generates a random challenge, valid for 5 minutes and bound to this sign-in.
 2. The browser asks the authenticator to sign it. The user verifies locally.
-3. AuthaaS consumes the challenge (it can never be used again, even if verification fails),
+3. Authora consumes the challenge (it can never be used again, even if verification fails),
    then checks the signature, the **origin**, the **RP ID**, the user-verification flag and
    that the passkey has not been revoked.
 4. Only then does the OIDC flow continue.
 
 ## The RP ID: one auth domain per environment
 
-A passkey is bound to the domain it was created for (the relying-party ID). AuthaaS uses one
+A passkey is bound to the domain it was created for (the relying-party ID). Authora uses one
 fixed auth domain per environment, for example `auth.example.com`. That is what makes passkeys
 phishing-resistant: a look-alike domain cannot use them.
 
@@ -41,10 +41,10 @@ phishing-resistant: a look-alike domain cannot use them.
   available on all of a user's devices.
 - **Device-bound passkeys** (security keys, some Windows Hello setups) live on one device.
 - **Cross-device sign-in**: on a computer without the passkey, the browser can show a QR code
-  to sign in with a phone. This is built into the browser; AuthaaS does not add its own QR
+  to sign in with a phone. This is built into the browser; Authora does not add its own QR
   protocol.
 
-Users can see and remove their passkeys in their AuthaaS account. The last passkey cannot be
+Users can see and remove their passkeys in their Authora account. The last passkey cannot be
 removed, so nobody locks themselves out by accident.
 
 ## Browser support

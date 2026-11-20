@@ -182,7 +182,7 @@ export class InteractionController {
     );
     return this.passkeys.registrationOptions(uid, {
       userHandle,
-      name: displayName ?? 'AuthaaS account',
+      name: displayName ?? 'Authora account',
     });
   }
 
@@ -340,7 +340,7 @@ export class InteractionController {
     // Recovery grants exactly one thing: enrolling a new passkey.
     return this.passkeys.registrationOptions(uid, {
       userHandle: new Uint8Array(user.userHandle),
-      name: user.displayName ?? 'AuthaaS account',
+      name: user.displayName ?? 'Authora account',
       existingUserId: user.id,
     });
   }

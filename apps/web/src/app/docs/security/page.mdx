@@ -2,7 +2,7 @@ export const metadata = { title: 'Security model' };
 
 # Security model
 
-What AuthaaS protects against, how, and what remains your responsibility.
+What Authora protects against, how, and what remains your responsibility.
 
 ## Threats and controls
 
@@ -23,12 +23,12 @@ What AuthaaS protects against, how, and what remains your responsibility.
 
 ## Shared responsibility
 
-| AuthaaS                                     | Your application                                        |
+| Authora                                     | Your application                                        |
 | ------------------------------------------- | ------------------------------------------------------- |
 | Verifying passkeys and running hosted login | Keeping your client secret secret                       |
 | Issuing and signing tokens correctly        | Validating `state` and the ID token (the SDK does this) |
 | Protecting user accounts and recovery       | Your own session security (HttpOnly, Secure cookies)    |
-| Tenant isolation inside AuthaaS             | Authorization inside your product, keyed by `sub`       |
+| Tenant isolation inside Authora             | Authorization inside your product, keyed by `sub`       |
 | Audit log of identity events                | Logging and monitoring of your own app                  |
 
 ## Data we hold

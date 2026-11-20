@@ -23,8 +23,8 @@ const tokens = {
   PORTAL_URL: process.env.NEXT_PUBLIC_PORTAL_URL ?? 'http://localhost:3000',
   ISSUER: process.env.NEXT_PUBLIC_ISSUER ?? 'http://localhost:3001/oidc',
   DEMO_URL: process.env.NEXT_PUBLIC_DEMO_URL ?? 'http://localhost:3002',
-  CONTACT_EMAIL: process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? 'hello@authaas.example',
-  SECURITY_EMAIL: process.env.NEXT_PUBLIC_SECURITY_EMAIL ?? 'security@authaas.example',
+  CONTACT_EMAIL: process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? 'hello@authora.example',
+  SECURITY_EMAIL: process.env.NEXT_PUBLIC_SECURITY_EMAIL ?? 'security@authora.example',
   YEAR: String(new Date().getFullYear()),
 };
 

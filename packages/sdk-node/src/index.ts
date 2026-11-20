@@ -1,5 +1,5 @@
 /**
- * AuthaaS Node SDK. A thin, opinionated layer over `openid-client` (OpenID-certified):
+ * Authora Node SDK. A thin, opinionated layer over `openid-client` (OpenID-certified):
  * Authorization Code + PKCE S256, state and nonce always on, discovery-driven.
  *
  *   const auth = await createAuthClient({ issuer, clientId, clientSecret, redirectUri });
@@ -123,7 +123,7 @@ export async function createAuthClient(options: AuthClientOptions) {
       await oidc.tokenRevocation(config, token);
     },
 
-    /** URL that ends the AuthaaS session and returns to a registered post-logout URI. */
+    /** URL that ends the Authora session and returns to a registered post-logout URI. */
     logoutUrl(idToken: string, postLogoutRedirectUri: string) {
       return oidc.buildEndSessionUrl(config, {
         id_token_hint: idToken,

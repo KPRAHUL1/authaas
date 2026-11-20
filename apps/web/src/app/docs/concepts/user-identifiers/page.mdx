@@ -2,12 +2,12 @@ export const metadata = { title: 'User identifiers' };
 
 # User identifiers
 
-Every token AuthaaS issues contains a `sub` (subject) claim. Use it as the primary key for the
+Every token Authora issues contains a `sub` (subject) claim. Use it as the primary key for the
 user in your own database.
 
 ## One identity, a different `sub` per organization
 
-A person has **one** AuthaaS account and the same passkeys for every app that uses AuthaaS. But
+A person has **one** Authora account and the same passkeys for every app that uses Authora. But
 each **organization** receives a different `sub` for that person:
 
 | Who sees it                       | `sub` for the same person               |

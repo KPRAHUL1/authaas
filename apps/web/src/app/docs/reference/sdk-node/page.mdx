@@ -7,7 +7,7 @@ export const metadata = { title: 'Node SDK reference' };
 PKCE S256 with `state` and `nonce`, and configures itself from discovery.
 
 <Callout type="note">
-  Requires Node.js 22 or newer. During the preview the package lives in the AuthaaS repository
+  Requires Node.js 22 or newer. During the preview the package lives in the Authora repository
   (`packages/sdk-node`) and is not yet published to npm.
 </Callout>
 
@@ -95,5 +95,5 @@ Revokes an access or refresh token.
 
 ## `logoutUrl(idToken, postLogoutRedirectUri)`
 
-Returns the end-session URL. Redirect the browser there to sign the user out of AuthaaS; they
+Returns the end-session URL. Redirect the browser there to sign the user out of Authora; they
 return to `postLogoutRedirectUri`, which must be registered for the application.

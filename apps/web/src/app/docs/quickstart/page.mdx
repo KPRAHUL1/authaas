@@ -27,7 +27,7 @@ npm install @authaas/sdk-node express
 ```
 
 <Callout type="note">
-  During the preview the SDK is not published to npm yet. Use it from the AuthaaS repository
+  During the preview the SDK is not published to npm yet. Use it from the Authora repository
   (`packages/sdk-node`), or use any certified OpenID Connect library; see [OIDC
   endpoints](/docs/reference/oidc/).
 </Callout>
@@ -64,7 +64,7 @@ app.get('/login', async (req, res) => {
   res.redirect(url);
 });
 
-// AuthaaS redirects back here with a one-time code.
+// Authora redirects back here with a one-time code.
 app.get('/callback', async (req, res) => {
   const transaction = req.session.login;
   delete req.session.login;
@@ -90,7 +90,7 @@ app.get('/', (req, res) => {
   );
 });
 
-// Ends the AuthaaS session too, then returns to a registered post-logout URI.
+// Ends the Authora session too, then returns to a registered post-logout URI.
 app.post('/logout', (req, res) => {
   const idToken = req.session.user?.idToken;
   req.session.destroy(() =>
@@ -104,13 +104,13 @@ app.listen(8080);
 ## 4. Try it
 
 Open `http://localhost:8080`, click **Sign in**, then **Create an account** and create a
-passkey. Because the app asks for `email`, AuthaaS shows a consent screen; choose **Allow**.
+passkey. Because the app asks for `email`, Authora shows a consent screen; choose **Allow**.
 You land back on your app, signed in.
 
 ## What just happened
 
 - The SDK generated a PKCE verifier, `state` and `nonce`, and built the authorization URL.
-- AuthaaS verified the passkey, asked for consent and redirected back with a single-use code.
+- Authora verified the passkey, asked for consent and redirected back with a single-use code.
 - `finishLogin` checked `state`, exchanged the code with the PKCE verifier and validated the ID
   token's issuer, audience, expiry and nonce.
 - `tokens.sub` is the user's stable identifier **for your organization**. Use it as the key in

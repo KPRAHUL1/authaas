@@ -97,7 +97,7 @@ export default async function MembersPage({ params }: { params: Promise<{ orgId:
         <section className={ui.cardStack}>
           <h2 className={ui.h2}>Invite someone</h2>
           <p className={ui.muted}>
-            They accept by signing in to AuthaaS with this email verified on their account. Links
+            They accept by signing in to Authora with this email verified on their account. Links
             expire after 7 days and work once.
           </p>
           <InviteForm action={inviteMember.bind(null, orgId)} roles={assignable} />

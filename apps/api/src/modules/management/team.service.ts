@@ -123,10 +123,10 @@ export class TeamService {
     await this.notifications.send(
       'EMAIL',
       email,
-      `You're invited to ${invitation.organization.name} on AuthaaS`,
+      `You're invited to ${invitation.organization.name} on Authora`,
       `You have been invited to join ${invitation.organization.name} as ${role.toLowerCase()}.\n\n` +
         `Accept within ${INVITE_TTL_DAYS} days: ${link}\n\n` +
-        `To accept, sign in to AuthaaS with an account that has ${email} as a verified email.`,
+        `To accept, sign in to Authora with an account that has ${email} as a verified email.`,
     );
     return invitation;
   }

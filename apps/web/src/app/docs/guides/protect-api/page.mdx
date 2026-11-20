@@ -2,7 +2,7 @@ export const metadata = { title: 'Protecting your API' };
 
 # Protecting your API
 
-AuthaaS tells you **who** the user is. Deciding **what** they may do in your product is your
+Authora tells you **who** the user is. Deciding **what** they may do in your product is your
 app's job.
 
 ## Recommended: session on your backend
@@ -15,9 +15,9 @@ For most apps the simplest secure design is:
 3. Your API trusts that session cookie and looks up the user's permissions in **your** database,
    keyed by `sub`.
 
-No AuthaaS token needs to reach your API at all.
+No Authora token needs to reach your API at all.
 
-## Calling your API with an AuthaaS access token
+## Calling your API with an Authora access token
 
 Access tokens issued to your apps are **opaque** and are meant for the UserInfo endpoint. If a
 separate service must check who is calling, have it call UserInfo with the token:

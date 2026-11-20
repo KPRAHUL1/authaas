@@ -2,7 +2,7 @@ export const metadata = { title: 'OIDC endpoints' };
 
 # OIDC endpoints
 
-AuthaaS is a standard OpenID Connect provider. Any certified client library can configure
+Authora is a standard OpenID Connect provider. Any certified client library can configure
 itself from discovery. Examples use the issuer `https://auth.example.com/oidc`.
 
 | Endpoint      | Method   | Path                                     |
@@ -90,8 +90,8 @@ have expired.
 
 ## End session
 
-Redirect with `id_token_hint` and a registered `post_logout_redirect_uri`. AuthaaS asks the
-user to confirm, ends the AuthaaS session, and returns to your app.
+Redirect with `id_token_hint` and a registered `post_logout_redirect_uri`. Authora asks the
+user to confirm, ends the Authora session, and returns to your app.
 
 ## Revocation
 

@@ -1,5 +1,5 @@
 /**
- * Server-rendered pages for "Acme Notes", a fictional product that signs users in with AuthaaS.
+ * Server-rendered pages for "Acme Notes", a fictional product that signs users in with Authora.
  * Every dynamic value goes through `esc`.
  */
 
@@ -46,14 +46,14 @@ function layout(title: string, body: string, user?: ViewUser) {
 <header class="border-b border-slate-200"><div class="mx-auto flex h-16 max-w-5xl items-center justify-between px-4">${logo}${nav}</div></header>
 <main class="mx-auto max-w-5xl px-4 py-10">${body}</main>
 <footer class="border-t border-slate-100 py-6 text-center text-xs text-slate-500">
-  Acme Notes is a demo app. Sign-in is provided by AuthaaS.
+  Acme Notes is a demo app. Sign-in is provided by Authora.
 </footer></body></html>`;
 }
 
 export function landingPage(user?: ViewUser) {
   const cta = user
     ? `<a href="/app" class="${btn} px-6 py-3">Open your notes</a>`
-    : `<a href="/login" id="login" class="${btn} px-6 py-3">Sign in with AuthaaS</a>`;
+    : `<a href="/login" id="login" class="${btn} px-6 py-3">Sign in with Authora</a>`;
   const features = [
     ['No passwords', 'Sign in with your fingerprint, face or screen lock.'],
     ['Private by default', 'Your notes are tied to your account and nobody else’s.'],
@@ -69,7 +69,7 @@ export function landingPage(user?: ViewUser) {
     `<section class="py-12 text-center">
       <p class="text-sm font-semibold tracking-wide text-indigo-600 uppercase">Demo app</p>
       <h1 class="mx-auto mt-3 max-w-2xl text-4xl font-semibold tracking-tight sm:text-5xl">Your notes, protected by a passkey.</h1>
-      <p class="mx-auto mt-5 max-w-xl text-lg text-slate-600">Acme Notes is a sample product that uses AuthaaS for sign-in. Create an account in seconds, with no password to remember.</p>
+      <p class="mx-auto mt-5 max-w-xl text-lg text-slate-600">Acme Notes is a sample product that uses Authora for sign-in. Create an account in seconds, with no password to remember.</p>
       <div class="mt-8 flex justify-center gap-3">${cta}</div>
     </section>
     <section class="mt-6 grid gap-6 md:grid-cols-3">${features}</section>`,
@@ -126,7 +126,7 @@ export function profilePage(
   return layout(
     'Profile',
     `<h1 class="text-2xl font-semibold">Profile</h1>
-    <p class="mt-1 text-slate-600">What Acme Notes received from AuthaaS when you signed in.</p>
+    <p class="mt-1 text-slate-600">What Acme Notes received from Authora when you signed in.</p>
     <dl class="${card} mt-6">${rows}</dl>
     <div class="${card} mt-6">
       <h2 class="font-semibold">Session</h2>
@@ -144,12 +144,12 @@ export function settingsPage(user: ViewUser, portalOrigin: string) {
     `<h1 class="text-2xl font-semibold">Settings</h1>
     <div class="${card} mt-6">
       <h2 class="font-semibold">Sign-in and security</h2>
-      <p class="mt-1 text-slate-600">Passkeys, recovery methods, sessions and connected apps are managed in your AuthaaS account, not by Acme Notes.</p>
-      <a href="${esc(portalOrigin)}/account" class="${btnGhost} mt-4">Manage your AuthaaS account</a>
+      <p class="mt-1 text-slate-600">Passkeys, recovery methods, sessions and connected apps are managed in your Authora account, not by Acme Notes.</p>
+      <a href="${esc(portalOrigin)}/account" class="${btnGhost} mt-4">Manage your Authora account</a>
     </div>
     <div class="${card} mt-6">
       <h2 class="font-semibold">Sign out</h2>
-      <p class="mt-1 text-slate-600">Ends your Acme Notes session and your AuthaaS session on this browser.</p>
+      <p class="mt-1 text-slate-600">Ends your Acme Notes session and your Authora session on this browser.</p>
       <form method="post" action="/logout" class="mt-4"><button class="${btn}">Sign out</button></form>
     </div>`,
     user,

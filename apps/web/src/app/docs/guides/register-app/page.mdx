@@ -28,7 +28,7 @@ secret.
 
 ## Redirect URIs
 
-AuthaaS compares redirect URIs **exactly**: scheme, host, port, path and query. There are no
+Authora compares redirect URIs **exactly**: scheme, host, port, path and query. There are no
 wildcards and no fragments.
 
 - `https://app.example.com/callback` ✓
@@ -39,13 +39,13 @@ All redirect URIs of one application must share the same host (see
 [User identifiers](/docs/concepts/user-identifiers/)). Native apps can use a private-use scheme
 that contains a dot, such as `com.example.notes:/callback`.
 
-**Post-logout redirect URIs** are where users return after signing out of AuthaaS.
+**Post-logout redirect URIs** are where users return after signing out of Authora.
 **Allowed CORS origins** are only needed for single-page apps calling the token endpoint from
 the browser.
 
 ## Client secrets
 
-For web apps the secret is shown **once**, right after creation. AuthaaS stores only a hash and
+For web apps the secret is shown **once**, right after creation. Authora stores only a hash and
 cannot show it again. To replace it, use **Rotate client secret** on the application page. The
 old secret stops working immediately, so deploy the new one first or accept a brief outage.
 

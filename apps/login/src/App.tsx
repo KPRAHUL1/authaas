@@ -163,7 +163,7 @@ function Consent({
       </button>
       <ErrorText error={error} />
       <p className={ui.hint}>
-        Only allow apps you trust. You can remove access at any time from your AuthaaS account.
+        Only allow apps you trust. You can remove access at any time from your Authora account.
       </p>
     </>
   );
@@ -528,7 +528,7 @@ function Card({
             <rect x="5" y="11" width="14" height="9" rx="2" />
             <path d="M8 11V8a4 4 0 0 1 8 0v3" />
           </svg>
-          Secured by AuthaaS · {window.location.host}
+          Secured by Authora · {window.location.host}
         </footer>
       </main>
     </div>

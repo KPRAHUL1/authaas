@@ -16,7 +16,7 @@ export function testEnv(base: Record<string, string | undefined>): Record<string
     AUTH_ORIGIN: 'http://localhost:3001',
     OIDC_ISSUER: 'http://localhost:3001/oidc',
     WEBAUTHN_RP_ID: 'localhost',
-    WEBAUTHN_RP_NAME: 'AuthaaS Test',
+    WEBAUTHN_RP_NAME: 'Authora Test',
     MANAGEMENT_API_AUDIENCE: 'urn:authaas:management',
     COOKIE_KEYS: secret,
     KEY_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64url'),
