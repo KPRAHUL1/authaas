@@ -1,0 +1,141 @@
+<!--meta {"key":"features","title":"Features: hosted passkey login, OIDC and a developer portal","description":"What AuthaaS gives your app: passkey-first hosted login, standard OpenID Connect endpoints, a Node SDK and a portal for your team.","close":{"h2":"Try the features in your app","line":"The quickstart signs a user in from a Node.js app with three SDK calls."},"moments":["liquid-type"]} -->
+<!--#include head-->
+<body>
+<!-- type: software · deal: hero split, the rest as the home page · moments: liquid-type (#statement) -->
+<!--#include nav-->
+<main id="top">
+  <section class="hero hero--split bg-grain" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text grid hero__grid">
+      <div class="hero__text span-5">
+        <p class="hero__kicker"><span class="dot" aria-hidden="true"></span>Preview, 3 roles per organization</p>
+        <h1 id="hero-h">Passkey login, SDKs and portal for developers</h1>
+        <p class="hero__lead">Hosted sign-in pages on a fixed auth domain, standard OpenID Connect, a Node SDK and a portal where your team manages apps.</p>
+        <div class="btn-row"><a class="btn btn--primary" href="{{PORTAL_URL}}">Start building</a><a class="btn btn--secondary" href="/docs/quickstart/">Read the quickstart</a></div>
+      </div>
+      <div class="hero__media span-6 start-7 feat-media" role="img" aria-label="The AuthaaS hosted sign-up page asking to create a passkey for Acme Notes">
+        <div class="au au-in au-in--card au-in--narrow au-stack" style="top: 96px">
+          <span class="au-url"><b>localhost:3001</b>/signup</span>
+          <span class="au-lbl">Acme Notes</span>
+          <h4>Create your account</h4>
+          <p>Your device saves a passkey. Nothing to remember.</p>
+          <span class="au-btn">Create a passkey</span>
+          <span class="au-btn au-btn--line">I already have an account</span>
+        </div>
+        <div class="ly-float">
+          <div class="ly-float__row"><span class="ly-live">Signed in</span><span>Passkey</span></div>
+          <div class="ly-float__title">Safari on iPhone, synced passkey</div>
+        </div>
+      </div>
+    </div></div>
+  </section>
+
+  <section class="section" id="login" aria-labelledby="login-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="login-h">Hosted login on one auth domain</h2>
+        <p>Sign-up, sign-in, consent and recovery run on our pages, so your app never handles a credential.</p>
+      </div>
+      <div class="grid">
+        <article class="card card--row card--open span-6">
+          <h3>Starts accounts with a passkey</h3>
+          <p>No email or password at sign-up. Users can add recovery options later.</p>
+          <div class="panel">
+            <div class="au au-in au-in--card au-in--narrow au-stack">
+              <span class="au-lbl">Recovery options</span>
+              <div class="au-row"><span>Another passkey</span><span class="au-chip au-chip--ok">Added</span></div>
+              <div class="au-row"><span>Recovery email</span><span class="au-chip au-chip--plain">Add</span></div>
+              <div class="au-row"><span>Recovery phone</span><span class="au-chip au-chip--plain">Add</span></div>
+            </div>
+          </div>
+        </article>
+        <article class="card card--row card--open span-6">
+          <h3>Remembers what users allowed</h3>
+          <p>The consent screen asks once per app and scope. Users revoke access from their account.</p>
+          <div class="panel">
+            <div class="au au-in au-in--card au-in--narrow au-stack">
+              <span class="au-lbl">Connected apps</span>
+              <div class="au-row"><span>Acme Notes · email</span><span class="au-chip au-chip--plain">Revoke</span></div>
+              <div class="au-row"><span>Acme API · openid</span><span class="au-chip au-chip--plain">Revoke</span></div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="oidc" aria-labelledby="oidc-h">
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-5 stack-4">
+          <h2 id="oidc-h">Standard OpenID Connect endpoints</h2>
+          <p>Authorization Code with PKCE, discovery, JWKS, UserInfo, refresh-token rotation, revocation and logout. Use our Node SDK or any certified library.</p>
+          <a class="link" href="/docs/reference/oidc/">Read the OIDC reference</a>
+        </div>
+        <div class="span-6 start-7 au">
+          <div class="au-in--card" style="padding: 24px; border-radius: 8px; background: var(--p-bg)">
+            <div class="au-row"><span class="au-mono">/oidc/.well-known/openid-configuration</span><span class="au-chip au-chip--plain">GET</span></div>
+            <div class="au-row"><span class="au-mono">/oidc/auth</span><span class="au-chip au-chip--plain">GET</span></div>
+            <div class="au-row"><span class="au-mono">/oidc/token</span><span class="au-chip">POST</span></div>
+            <div class="au-row"><span class="au-mono">/oidc/me</span><span class="au-chip au-chip--plain">GET</span></div>
+            <div class="au-row"><span class="au-mono">/oidc/jwks</span><span class="au-chip au-chip--plain">GET</span></div>
+            <div class="au-row"><span class="au-mono">/oidc/token/revocation</span><span class="au-chip">POST</span></div>
+            <div class="au-row"><span class="au-mono">/oidc/session/end</span><span class="au-chip au-chip--plain">GET</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section statement" id="statement" aria-labelledby="st-h">
+    <div class="wrap">
+      <div data-moment="liquid-type" class="section-head" style="max-width: none">
+        <h2 class="mo-lt__type" id="st-h">No passwords to store or leak</h2>
+        <p>Passkeys are bound to your auth domain, so a look-alike site can't phish them.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="team" aria-labelledby="team-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="team-h">A portal for your whole team</h2>
+        <p>Register apps, rotate secrets and invite teammates with a role. Invitations go only to the email they were sent to.</p>
+      </div>
+      <div class="grid">
+        <article class="card card--row card--open span-4">
+          <h3>Registers apps</h3>
+          <p>Web, single-page and native, each with exact redirect URLs.</p>
+          <div class="panel">
+            <div class="au au-in au-in--card">
+              <div class="au-row"><span>Acme Notes</span><span class="au-chip au-chip--plain">Web</span></div>
+              <div class="au-row"><span>Acme Mobile</span><span class="au-chip au-chip--plain">Native</span></div>
+              <div class="au-row"><span>Acme API</span><span class="au-chip au-chip--plain">Resource</span></div>
+            </div>
+          </div>
+        </article>
+        <article class="card card--row card--open span-4">
+          <h3>Invites teammates</h3>
+          <p>Owner, Admin or read-only Member, enforced by the API.</p>
+          <div class="panel">
+            <div class="au au-in au-in--card au-stack">
+              <div class="au-field"><span>A teammate</span><span class="au-chip au-chip--plain">Admin</span></div>
+              <span class="au-btn">Send invitation</span>
+            </div>
+          </div>
+        </article>
+        <article class="card card--row card--open span-4">
+          <h3>Logs every change</h3>
+          <p>Who did what to which app, and when.</p>
+          <div class="panel">
+            <div class="au au-in au-in--card">
+              <div class="au-row"><span>Secret rotated</span><span class="au-lbl">2m</span></div>
+              <div class="au-row"><span>Member removed</span><span class="au-lbl">1h</span></div>
+              <div class="au-row"><span>App created</span><span class="au-lbl">3h</span></div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+</main>
+<!--#include footer-->

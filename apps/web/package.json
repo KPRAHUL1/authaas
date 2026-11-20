@@ -4,10 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev -p 3003",
-    "build": "next build",
+    "dev": "node scripts/build-site.mjs && next dev -p 3003",
+    "build": "node scripts/build-site.mjs && next build",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src"
+    "lint": "eslint src",
+    "dev:site": "node scripts/build-site.mjs --watch"
   },
   "dependencies": {
     "@mdx-js/loader": "^3.1.1",

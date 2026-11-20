@@ -1,0 +1,363 @@
+<!--meta {"key":"home","title":"AuthaaS: passkey sign-in for web and mobile app developers","description":"Hosted passkey login delivered as standard OpenID Connect, with a Node SDK, a developer portal, organizations and an audit log.","close":{"h2":"Add passkeys to your app","line":"Create an organization, register your first app and sign a user in from the quickstart."},"moments":["marquee-row"]} -->
+<!--#include head-->
+<body>
+<!-- type: software
+     deal: hero triptych, nav nav-centre, close close-word, footer footer-statement, rhythm surface-pairs,
+     buttons pill, mark: the client's logo, grounds topglow (hero), effect none
+     palette: the client's own (white, ink #0b0d12, logo cobalt #2f5bff) via start.mjs brand; type urbanist
+     moments: marquee-row (#security, the standards row) -->
+<!--#include nav-->
+<main id="top">
+  <section class="hero hero--triptych bg-mist" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text grid hero__grid">
+      <div class="span-3">
+        <h1 id="hero-h">Passkey sign&#8209;in for app developers</h1>
+        <p class="hero__lead">Users sign in with a passkey on our hosted page and your app gets standard OpenID Connect tokens. 3 Node SDK calls, no passwords stored.</p>
+      </div>
+      <div class="ly-collage span-6 start-4" role="img" aria-label="The AuthaaS hosted login for Acme Notes, its consent screen, the SDK code and the developer portal">
+        <div class="ly-collage__set is-on">
+          <div class="ly-piece au" style="left: 4%; top: 8%; width: 58%">
+            <div class="au-stack">
+              <span class="au-lbl">Acme Notes</span>
+              <h4>Sign in</h4>
+              <p>Use the passkey saved on this device.</p>
+              <span class="au-btn">Continue with a passkey</span>
+              <span class="au-btn au-btn--line">Create an account</span>
+            </div>
+          </div>
+          <div class="ly-piece au" style="left: 46%; top: 50%; width: 50%">
+            <div class="au-stack">
+              <span class="au-key" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 10a2 2 0 0 0-2 2c0 1-.1 2.5-.3 4"/><path d="M14 13.1c0 2.4 0 6.4-1 8.9"/><path d="M17.3 21c.1-.6.4-2.3.5-3"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M21.8 16c.2-2 .1-5.4 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .3-2"/><path d="M8.7 22c.2-.7.4-1.3.6-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg></span>
+              <b>Touch the sensor to sign in</b>
+              <span class="au-lbl">localhost:3001 wants to verify it's you</span>
+            </div>
+          </div>
+        </div>
+        <div class="ly-collage__set" aria-hidden="true">
+          <div class="ly-piece au" style="left: 4%; top: 6%; width: 56%">
+            <div class="au-stack">
+              <h4>Acme Notes wants to</h4>
+              <div class="au-row"><span>Know who you are</span><span class="au-chip au-chip--plain">openid</span></div>
+              <div class="au-row"><span>See your email address</span><span class="au-chip au-chip--plain">email</span></div>
+              <span class="au-btn">Allow</span>
+              <span class="au-btn au-btn--line">Deny</span>
+            </div>
+          </div>
+          <div class="ly-piece au au--surface" style="left: 30%; top: 62%; width: 66%">
+<pre><span class="k">const</span> { url, transaction } = <span class="k">await</span> auth.startLogin();
+<span class="c">// on /callback</span>
+<span class="k">const</span> session = <span class="k">await</span> auth.finishLogin(callbackUrl, transaction);</pre>
+          </div>
+        </div>
+        <div class="ly-collage__set" aria-hidden="true">
+          <div class="ly-piece au" style="left: 4%; top: 6%; width: 60%">
+            <div class="au-stack">
+              <span class="au-lbl">Application</span>
+              <h4>Acme Notes</h4>
+              <div class="au-field"><span class="au-lbl">Client ID</span><span class="au-mono">app_7f3k2q9d</span></div>
+              <div class="au-field"><span class="au-lbl">Redirect URL</span><span class="au-mono">localhost:3002/callback</span></div>
+            </div>
+          </div>
+          <div class="ly-piece au" style="left: 40%; top: 56%; width: 56%">
+            <span class="au-lbl">Audit log</span>
+            <div class="au-row"><span>Client secret rotated</span><span class="au-lbl">2m</span></div>
+            <div class="au-row"><span>Member invited as Admin</span><span class="au-lbl">9m</span></div>
+            <div class="au-row"><span>Redirect URL added</span><span class="au-lbl">1h</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="span-3 start-10 hero__cta"><a class="btn btn--primary" href="{{PORTAL_URL}}">Start building</a></div>
+    </div></div>
+  </section>
+
+  <section class="section" id="how" aria-labelledby="how-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="how-h">Add passkey sign-in in 3 steps</h2>
+        <p>Standard Authorization Code flow with PKCE. Our SDK does it in three calls; any certified OIDC library works too.</p>
+      </div>
+      <div class="grid">
+        <article class="card card--row card--open span-4">
+          <span class="step-num">1</span>
+          <h3>Register your app</h3>
+          <p>Add the app and its exact redirect URL in the portal.</p>
+          <div class="panel">
+            <div class="au au-in au-in--card au-stack">
+              <span class="au-lbl">New application</span>
+              <div class="au-field"><span>Acme Notes</span><span class="au-chip au-chip--plain">Web app</span></div>
+              <div class="au-field"><span class="au-mono">localhost:3002/callback</span></div>
+              <div class="au-row"><span class="au-lbl">Client ID</span><span class="au-mono">app_7f3k2q9d</span></div>
+            </div>
+          </div>
+        </article>
+        <article class="card card--row card--open span-4">
+          <span class="step-num">2</span>
+          <h3>Send users to hosted login</h3>
+          <p>They sign up or sign in with a passkey on our page.</p>
+          <div class="panel">
+            <div class="au au-in au-in--card au-stack">
+              <span class="au-url"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2.5" y="5.5" width="7" height="5" rx="1" fill="none" stroke="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" fill="none" stroke="currentColor"/></svg><b>localhost:3001</b>/login</span>
+              <h4>Create your account</h4>
+              <span class="au-btn">Create a passkey</span>
+              <span class="au-lbl">No email needed. Add recovery options later.</span>
+            </div>
+          </div>
+        </article>
+        <article class="card card--row card--open span-4">
+          <span class="step-num">3</span>
+          <h3>Exchange the code for tokens</h3>
+          <p>The SDK checks state and PKCE, then returns verified tokens.</p>
+          <div class="panel">
+            <div class="au au-in au-in--card">
+<pre><span class="k">const</span> session = <span class="k">await</span>
+  auth.finishLogin(url, tx);
+
+session.claims.sub
+<span class="c">// "u_4f2a9c1e…"</span>
+session.claims.email
+<span class="c">// only after consent</span></pre>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="portal" aria-labelledby="portal-h">
+    <div class="wrap">
+      <div class="grid">
+        <h2 class="span-5" id="portal-h">Every sign-in and change in one portal</h2>
+        <p class="span-6 start-7 muted">The developer portal lists each sign-in to your apps. Open one to see the claims your app received, with a different user ID in every organization. <a class="link" href="/docs/concepts/user-identifiers/">Read about user IDs</a></p>
+      </div>
+      <div class="ui app fill" role="img" aria-label="The AuthaaS developer portal: sign-ins to Acme Notes beside the ID token claims of one sign-in" data-ui-pause-host>
+        <div class="app__pane app__pane--list">
+          <div class="ui ui-panel ui-win" data-ui="window" data-open="New" data-work="Verifying" data-done="Signed in">
+            <div class="ui-win__bar">
+              <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="ui-win__crumb">Acme Notes <i>/</i> <b>Sign-ins</b></span>
+              <span class="ui-spacer"></span>
+              <span class="ui-win__search" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span class="ui-win__ph">Search</span><span class="ui-kbd">/</span></span>
+            </div>
+            <div class="ui-win__body">
+              <nav class="ui-win__side" aria-hidden="true">
+                <span class="ui-win__nav is-on">Sign-ins<em>12</em></span>
+                <span class="ui-win__nav">Applications<em>3</em></span>
+                <span class="ui-win__nav">Members<em>4</em></span>
+                <span class="ui-win__nav">Audit log</span>
+                <span class="ui-win__label">Apps</span>
+                <span class="ui-win__nav"><span class="ui-win__hash">#</span>Acme Notes</span>
+                <span class="ui-win__nav"><span class="ui-win__hash">#</span>Acme API</span>
+              </nav>
+              <div class="ui-win__main">
+                <div class="ui-win__cols" aria-hidden="true"><span>User</span><span>Method</span><span>Status</span><span>Age</span></div>
+                <ul class="ui-win__rows">
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">4F</span><span class="ui-win__who">u_4f2a9c1e</span><span class="ui-win__sub">Passkey · Chrome on macOS</span><span class="ui-win__st" data-st>New</span><span class="ui-win__age">now</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">9B</span><span class="ui-win__who">u_9b07de44</span><span class="ui-win__sub">Passkey · Safari on iPhone</span><span class="ui-win__st" data-st>New</span><span class="ui-win__age">1m</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">C2</span><span class="ui-win__who">u_c2e81a03</span><span class="ui-win__sub">Passkey · Edge on Windows</span><span class="ui-win__st" data-st>New</span><span class="ui-win__age">3m</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">71</span><span class="ui-win__who">u_71fd0b9a</span><span class="ui-win__sub">Recovery email code</span><span class="ui-win__st is-done" data-st>Signed in</span><span class="ui-win__age">6m</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">A8</span><span class="ui-win__who">u_a8530c6f</span><span class="ui-win__sub">Passkey · Chrome on Android</span><span class="ui-win__st is-done" data-st>Signed in</span><span class="ui-win__age">9m</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">3D</span><span class="ui-win__who">u_3d6e2f17</span><span class="ui-win__sub">Passkey · Firefox on Linux</span><span class="ui-win__st is-done" data-st>Signed in</span><span class="ui-win__age">14m</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">E5</span><span class="ui-win__who">u_e5c4b820</span><span class="ui-win__sub">Passkey · Safari on macOS</span><span class="ui-win__st is-done" data-st>Signed in</span><span class="ui-win__age">21m</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">06</span><span class="ui-win__who">u_06ab91d2</span><span class="ui-win__sub">Passkey · Chrome on Windows</span><span class="ui-win__st is-done" data-st>Signed in</span><span class="ui-win__age">32m</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">B9</span><span class="ui-win__who">u_b9f3a5e0</span><span class="ui-win__sub">Passkey · Safari on iPad</span><span class="ui-win__st is-done" data-st>Signed in</span><span class="ui-win__age">40m</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">5A</span><span class="ui-win__who">u_5a17c3bd</span><span class="ui-win__sub">Recovery phone code</span><span class="ui-win__st is-done" data-st>Signed in</span><span class="ui-win__age">52m</span></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="app__pane app__pane--open" data-ui-loop>
+          <div class="ui ui-panel ui-code" data-ui="code">
+            <div class="ui-code__tabs">
+              <span class="ui-code__tab is-on"><i class="ui-code__lang">JWT</i>id_token</span>
+              <span class="ui-code__tab"><i class="ui-code__lang">JSON</i>userinfo</span>
+              <span class="ui-spacer"></span>
+              <span class="ui-chip ui-chip--plain ui-code__chip" data-code-chip>Verified</span>
+            </div>
+            <pre class="ui-code__pre"><code><span class="ui-code__ln" data-n="1">{</span>
+<span class="ui-code__ln" data-n="2">  <span class="k">"iss"</span>: <span class="s">"https://localhost:3001/oidc"</span>,</span>
+<span class="ui-code__ln is-mark" data-n="3" data-note="Pairwise: another organization sees a different ID.">  <span class="k">"sub"</span>: <span class="s">"u_4f2a9c1e7b0d"</span>,</span>
+<span class="ui-code__ln" data-n="4">  <span class="k">"aud"</span>: <span class="s">"app_7f3k2q9d"</span>,</span>
+<span class="ui-code__ln" data-n="5" data-note="Released only after the user allowed it.">  <span class="k">"email"</span>: <span class="s">"reader@acme.app"</span>,</span>
+<span class="ui-code__ln" data-n="6">  <span class="k">"email_verified"</span>: <span class="k">true</span>,</span>
+<span class="ui-code__ln" data-n="7">  <span class="k">"auth_time"</span>: <span class="n">1795046400</span>,</span>
+<span class="ui-code__ln" data-n="8">  <span class="k">"nonce"</span>: <span class="s">"n-0S6_WzA2Mj"</span>,</span>
+<span class="ui-code__ln" data-n="9">  <span class="k">"at_hash"</span>: <span class="s">"77QmUPtjPfzWtF2AnpK9RQ"</span>,</span>
+<span class="ui-code__ln" data-n="10">  <span class="k">"exp"</span>: <span class="n">1795050000</span>,</span>
+<span class="ui-code__ln" data-n="11">  <span class="k">"iat"</span>: <span class="n">1795046400</span></span>
+<span class="ui-code__ln" data-n="12">}</span>
+<span class="ui-code__ln" data-n="13"></span>
+<span class="ui-code__ln" data-n="14"><span class="c">// header: { "alg": "RS256", "kid": "…" }</span></span>
+<span class="ui-code__ln" data-n="15"><span class="c">// signed with the key published at /oidc/jwks</span></span></code></pre>
+            <div class="ui-code__hint" data-code-hint><span class="ui-dot"></span><span data-code-text>Signature checked against the JWKS.</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section g2" id="features" aria-labelledby="features-h">
+    <div class="wrap">
+      <div class="group">
+        <div class="section-head">
+          <h2 id="features-h">Sign-in, recovery and teams in one service</h2>
+        </div>
+        <div class="grid">
+          <article class="card card--row card--open span-8">
+            <h3>Signs users in with a passkey</h3>
+            <p>Face, fingerprint or screen lock on the device they already own. Sign-up needs no email.</p>
+            <div class="panel">
+              <div class="au au-in au-in--card au-in--narrow au-stack">
+                <span class="au-key" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 10a2 2 0 0 0-2 2c0 1-.1 2.5-.3 4"/><path d="M14 13.1c0 2.4 0 6.4-1 8.9"/><path d="M17.3 21c.1-.6.4-2.3.5-3"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M21.8 16c.2-2 .1-5.4 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .3-2"/><path d="M8.7 22c.2-.7.4-1.3.6-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg></span>
+                <h4>Save a passkey for Acme Notes</h4>
+                <span class="au-lbl">Stored in iCloud Keychain, Google Password Manager or a security key.</span>
+                <span class="au-btn">Continue</span>
+              </div>
+            </div>
+          </article>
+          <article class="card card--row card--open span-4">
+            <h3>Recovers a lost device</h3>
+            <p>An optional email or phone gets a code valid for 10 minutes.</p>
+            <div class="panel">
+              <div class="au au-in au-in--card au-stack">
+                <span class="au-lbl">Code sent to r•••@acme.app</span>
+                <div class="au-otp"><span>4</span><span>8</span><span>1</span><span class="is-cur">0</span><span></span><span></span></div>
+                <span class="au-lbl">5 tries, then a new code</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+      <div class="grid">
+        <article class="card card--row card--open span-4">
+          <h3>Asks before sharing email</h3>
+          <p>Apps get the email address only after the user allows it.</p>
+          <div class="panel">
+            <div class="au au-in au-in--card au-stack">
+              <div class="au-row"><span>See your email address</span><span class="au-chip au-chip--plain">email</span></div>
+              <span class="au-btn">Allow</span>
+              <span class="au-btn au-btn--line">Deny</span>
+            </div>
+          </div>
+        </article>
+        <article class="card card--row card--open span-4">
+          <h3>Gives each organization its own IDs</h3>
+          <p>One person, a different subject per organization, so apps can't join their data.</p>
+          <div class="panel">
+            <div class="au au-in au-in--card">
+              <div class="au-row"><span>Acme</span><span class="au-mono">u_4f2a9c1e</span></div>
+              <div class="au-row"><span>Pellwick</span><span class="au-mono">u_d81c6b30</span></div>
+              <div class="au-row"><span>Orsana</span><span class="au-mono">u_27e5af94</span></div>
+            </div>
+          </div>
+        </article>
+        <article class="card card--row card--open span-4">
+          <h3>Runs teams with three roles</h3>
+          <p>Owners, admins and read-only members, checked by the API on every call.</p>
+          <div class="panel">
+            <div class="au au-in au-in--card">
+              <div class="au-row"><span>maya (you)</span><span class="au-chip">Owner</span></div>
+              <div class="au-row"><span>A teammate</span><span class="au-chip au-chip--plain">Admin</span></div>
+              <div class="au-row"><span>QA tester</span><span class="au-chip au-chip--plain">Member</span></div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section ground-surface" id="quickstarts" style="--hm: 2" aria-labelledby="qs-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="qs-h">Quickstarts for your stack</h2>
+        <p>Pick your framework and follow one guide from redirect to signed-in user.</p>
+      </div>
+      <div class="grid">
+        <a class="card card--link span-4" href="/docs/guides/express/">
+          <span class="qs-icons"><img src="/assets/icons/nodejs.svg" alt="" width="21" height="24"></span>
+          <h3>Sign in from Express</h3>
+          <p>Server-side sessions with the Node SDK.</p>
+        </a>
+        <a class="card card--link span-4" href="/docs/guides/nextjs/">
+          <span class="qs-icons"><img src="/assets/icons/nextjs.svg" alt="" width="24" height="24"></span>
+          <h3>Sign in from Next.js</h3>
+          <p>App Router route handlers and a session cookie.</p>
+        </a>
+        <a class="card card--link span-4" href="/docs/guides/spa/">
+          <span class="qs-icons"><img src="/assets/icons/react.svg" alt="" width="24" height="21"></span>
+          <h3>Sign in from a single-page app</h3>
+          <p>A public client with PKCE and no secret.</p>
+        </a>
+        <a class="card card--link span-4" href="/docs/guides/native/">
+          <span class="qs-icons"><img class="ic-ink" src="/assets/icons/apple.svg" alt="" width="20" height="24"><img src="/assets/icons/android.svg" alt="" width="24" height="14"></span>
+          <h3>Sign in from iOS and Android</h3>
+          <p>System browser and a claimed redirect, per RFC 8252.</p>
+        </a>
+        <a class="card card--link span-4" href="/docs/guides/protect-api/">
+          <span class="qs-icons"><img src="/assets/icons/typescript.svg" alt="" width="24" height="24"></span>
+          <h3>Protect your API</h3>
+          <p>Check access tokens against the issuer's JWKS.</p>
+        </a>
+        <a class="card card--link span-4" href="/docs/quickstart/">
+          <span class="qs-icons"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg></span>
+          <h3>Start with the quickstart</h3>
+          <p>A Node.js app signing users in from scratch.</p>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section ground-surface" id="security" style="--hm: 2" aria-labelledby="sec-h">
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-5 stack-4">
+          <h2 id="sec-h">Open standards your security team can check</h2>
+          <p>Authorization Code with PKCE S256 only, single-use WebAuthn challenges, hashed client secrets and refresh-token rotation. The discovery document says so.</p>
+          <a class="link" href="/security/">Read the security overview</a>
+          <ul class="rows sec-rows">
+            <li><span class="rows__name">Sign-in attempts</span><span class="rows__value">Rate-limited</span></li>
+            <li><span class="rows__name">Client secrets</span><span class="rows__value">Stored as hashes</span></li>
+            <li><span class="rows__name">Organizations</span><span class="rows__value">Isolated data</span></li>
+            <li><span class="rows__name">Every change</span><span class="rows__value">In the audit log</span></li>
+          </ul>
+        </div>
+        <div class="span-6 start-7 au">
+          <div class="au-in--card" style="padding: 24px; border-radius: 8px; background: var(--p-bg)">
+<pre><span class="c">GET /oidc/.well-known/openid-configuration</span>
+{
+  <span class="k">"response_types_supported"</span>: [<span class="s">"code"</span>],
+  <span class="k">"code_challenge_methods_supported"</span>: [<span class="s">"S256"</span>],
+  <span class="k">"grant_types_supported"</span>: [
+    <span class="s">"authorization_code"</span>, <span class="s">"refresh_token"</span>
+  ],
+  <span class="k">"id_token_signing_alg_values_supported"</span>: [<span class="s">"RS256"</span>]
+}</pre>
+          </div>
+        </div>
+      </div>
+      <div data-moment="marquee-row" data-moment-opts='{"speed": 36}' style="margin-top: var(--s-8)">
+        <ul class="mo-mq__track"><li>WebAuthn</li><li>FIDO2 passkeys</li><li>OpenID Connect</li><li>OAuth 2.0</li><li>PKCE S256</li><li>RFC 9700</li><li>RFC 8252</li><li>JWKS rotation</li><li>Pairwise subjects</li><li>Refresh-token rotation</li></ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="faq" aria-labelledby="faq-h">
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-5 stack-4">
+          <h2 id="faq-h">Questions</h2>
+          <p>What developers ask before they add AuthaaS to an app.</p>
+          <a class="link" href="/contact/">Contact the team</a>
+        </div>
+        <div class="faq span-6 start-7">
+          <div class="faq__item"><h3>What does it cost?</h3><p>AuthaaS is in preview and prices are not set yet. See the pricing page for the plans we plan to offer.</p></div>
+          <div class="faq__item"><h3>Do my users need an app?</h3><p>No. Passkeys are built into current browsers and operating systems.</p></div>
+          <div class="faq__item"><h3>Am I locked to your SDK?</h3><p>No. It is standard OpenID Connect, so any certified client library works.</p></div>
+          <div class="faq__item"><h3>What if a user loses their phone?</h3><p>They sign in with a code sent to a recovery email or phone they added, or with another passkey.</p></div>
+          <div class="faq__item"><h3>Do you support SAML or enterprise SSO?</h3><p>Not yet. Enterprise federation is planned.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<!--#include footer-->

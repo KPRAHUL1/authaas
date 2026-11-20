@@ -1,0 +1,81 @@
+<!--meta {"key":"pricing","title":"Pricing: AuthaaS passkey sign-in plans","description":"Three AuthaaS plans in preview. Passkeys, PKCE, consent and the audit log are included on every plan.","close":{"h2":"Start on the Developer plan","line":"Build and test your integration during the preview."},"moments":["marquee-row"]} -->
+<!--#include head-->
+<body>
+<!-- type: software · deal: hero centred · moments: marquee-row (#plans) -->
+<!--#include nav-->
+<main id="top">
+  <section class="hero hero--centred bg-ruled" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text">
+      <div class="hero__c">
+        <a class="pill" href="#plans"><span>Preview</span><span class="muted">Prices before general availability</span></a>
+        <h1 id="hero-h">Pricing for passkey sign-in</h1>
+        <p class="hero__lead">Three plans that differ by usage and support. Security controls are on every plan, never an upgrade.</p>
+        <div class="btn-row"><a class="btn btn--primary" href="{{PORTAL_URL}}">Start building</a><a class="btn btn--secondary" href="#plans">Compare the plans</a></div>
+      </div>
+      <div class="hero__window" role="img" aria-label="The AuthaaS portal listing an organization's applications">
+        <div class="ly-piece au" style="padding: 24px; background: var(--p-bg)">
+          <span class="au-lbl">Acme · Applications</span>
+          <div class="au-row"><span>Acme Notes</span><span class="au-mono">app_7f3k2q9d</span><span class="au-chip au-chip--plain">Web</span></div>
+          <div class="au-row"><span>Acme Mobile</span><span class="au-mono">app_2m8x0c4r</span><span class="au-chip au-chip--plain">Native</span></div>
+          <div class="au-row"><span>Acme Dashboard</span><span class="au-mono">app_9w1e7t5k</span><span class="au-chip au-chip--plain">Single-page</span></div>
+          <div class="au-row"><span>Acme API</span><span class="au-mono">urn:acme:api</span><span class="au-chip au-chip--plain">Resource</span></div>
+        </div>
+      </div>
+    </div></div>
+  </section>
+
+  <section class="section" id="plans" aria-labelledby="plans-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="plans-h">Plans</h2>
+        <p>We will publish prices before general availability.</p>
+      </div>
+      <div class="grid">
+        <article class="card card--plan span-4">
+          <h3>Developer</h3>
+          <p class="muted">Build and test your integration.</p>
+          <p class="price">Preview access</p>
+          <a class="btn btn--secondary" href="{{PORTAL_URL}}">Create an organization</a>
+          <ul><li>Development apps</li><li>Hosted passkey login</li><li>Node SDK</li></ul>
+        </article>
+        <article class="card card--plan span-4 is-featured">
+          <span class="badge">For launch</span>
+          <h3>Production</h3>
+          <p class="muted">Run passkey login for real users.</p>
+          <p class="price">Price on request</p>
+          <a class="btn btn--secondary" href="/contact/">Join the preview</a>
+          <ul><li>Production apps</li><li>Roles and invitations</li><li>Audit log</li><li>Email support</li></ul>
+        </article>
+        <article class="card card--plan span-4">
+          <h3>Enterprise</h3>
+          <p class="muted">Larger teams, stricter requirements.</p>
+          <p class="price">Price on request</p>
+          <a class="btn btn--secondary" href="/contact/">Contact the team</a>
+          <ul><li>Everything in Production</li><li>Security reviews</li><li>Dedicated support</li></ul>
+        </article>
+      </div>
+      <div data-moment="marquee-row" data-moment-opts='{"speed": 36}' style="margin-top: var(--s-8)">
+        <ul class="mo-mq__track"><li>Passkeys</li><li>PKCE S256</li><li>Rate limiting</li><li>Tenant isolation</li><li>Consent screen</li><li>Audit log</li><li>Pairwise IDs</li><li>Refresh rotation</li></ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="faq" aria-labelledby="faq-h">
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-5 stack-4">
+          <h2 id="faq-h">Pricing questions</h2>
+          <p>Prices are not final, so ask us anything.</p>
+          <a class="link" href="/contact/">Contact the team</a>
+        </div>
+        <div class="faq span-6 start-7">
+          <div class="faq__item"><h3>Are security features limited on lower plans?</h3><p>No. Passkeys, PKCE, rate limiting, tenant isolation, consent and the audit log are on every plan.</p></div>
+          <div class="faq__item"><h3>What will prices be based on?</h3><p>Monthly active users or successful sign-ins. We will decide before general availability.</p></div>
+          <div class="faq__item"><h3>Can I move my users later?</h3><p>Yes. Your app speaks standard OpenID Connect, so it isn't tied to our SDK.</p></div>
+          <div class="faq__item"><h3>Do my users need an app?</h3><p>No. Passkeys are built into current browsers and operating systems.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<!--#include footer-->

@@ -8,3 +8,10 @@ coverage
 test-results
 playwright-report
 *.log
+# Static marketing site: HTML partials, vendored design kit, generated pages
+apps/web/site/
+apps/web/public/assets/
+apps/web/public/index.html
+apps/web/public/*/index.html
+apps/web/shots/
+apps/web/.taste-skill/

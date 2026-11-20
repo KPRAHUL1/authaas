@@ -1,0 +1,52 @@
+<!--meta {"key":"contact","title":"Contact: talk to the AuthaaS team","description":"Questions about AuthaaS, the preview or a security report: write to the team.","close":{"h2":"Or start building now","line":"The Developer plan is open during the preview."},"moments":["liquid-type"]} -->
+<!--#include head-->
+<body>
+<!-- type: software · deal: hero triptych dealt, dealt again as statement (a contact page has no set of outputs for a collage) · moments: liquid-type (hero h1) -->
+<!--#include nav-->
+<main id="top">
+  <section class="hero hero--statement bg-halo" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text hero__in">
+      <div data-moment="liquid-type">
+        <h1 class="mo-lt__type" id="hero-h">Talk to the AuthaaS passkey team</h1>
+        <p class="hero__lead">Questions about the preview, a production launch or a security finding. Write to us and an engineer answers.</p>
+        <div class="btn-row"><a class="btn btn--primary" href="#message">Write a message</a><a class="btn btn--secondary" href="/security/#disclosure">Report a vulnerability</a></div>
+      </div>
+      <dl class="hero__facts">
+        <div><dt>Status</dt><dd>Preview</dd></div>
+        <div><dt>Plans</dt><dd>3, prices on request</dd></div>
+        <div><dt>Docs</dt><dd>20 guides and references</dd></div>
+        <div><dt>Standards</dt><dd>OIDC, WebAuthn</dd></div>
+      </dl>
+    </div></div>
+  </section>
+
+  <section class="section" id="message" aria-labelledby="msg-h">
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-5 stack-4">
+          <h2 id="msg-h">Write a message</h2>
+          <p>Tell us what you are building and which stack it runs on.</p>
+          <a class="link" href="/docs/">Read the documentation</a>
+        </div>
+        <form class="form span-6 start-7" action="mailto:{{CONTACT_EMAIL}}" method="post" enctype="text/plain" data-endpoint="" data-sent="Your message is sent. We reply by email." novalidate>
+          <div class="field"><label for="f-name">Name</label>
+            <input id="f-name" name="name" type="text" autocomplete="name" required aria-describedby="f-name-err">
+            <p class="field__error" id="f-name-err" hidden>Write your name.</p></div>
+          <div class="field"><label for="f-email">Work email</label>
+            <input id="f-email" name="email" type="email" autocomplete="email" inputmode="email" required aria-describedby="f-email-err">
+            <p class="field__error" id="f-email-err" hidden>Write an email address with an @, like name@company.com.</p></div>
+          <div class="field"><label for="f-company">Company</label>
+            <input id="f-company" name="company" type="text" autocomplete="organization" aria-describedby="f-company-err">
+            <p class="field__error" id="f-company-err" hidden>Write your company's name.</p></div>
+          <div class="field"><label for="f-msg">Message</label>
+            <textarea id="f-msg" name="message" rows="4" required aria-describedby="f-msg-err"></textarea>
+            <p class="field__error" id="f-msg-err" hidden>Write a few words about what you need.</p></div>
+          <div class="btn-row"><button class="btn btn--primary" type="submit">Write a message</button></div>
+          <p class="form__status" role="status" data-form-status></p>
+          <p class="t-small muted">We reply by email.</p>
+        </form>
+      </div>
+    </div>
+  </section>
+</main>
+<!--#include footer-->

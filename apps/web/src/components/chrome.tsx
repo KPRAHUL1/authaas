@@ -1,7 +1,7 @@
 'use client';
+// Marketing pages are static HTML (site/), so links to them are plain <a> (full page loads).
 
 import { motion, useScroll, useTransform } from 'motion/react';
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { site } from '@/site';
 
@@ -9,7 +9,7 @@ import { site } from '@/site';
 export function Logo({ size = 'md' }: { size?: 'md' | 'lg' }) {
   const h = size === 'lg' ? 'h-14' : 'h-10';
   return (
-    <Link href="/" aria-label={`${site.name} home`} className="group inline-flex shrink-0">
+    <a href="/" aria-label={`${site.name} home`} className="group inline-flex shrink-0">
       <img
         src="/brand/logo.webp"
         srcSet="/brand/logo.webp 1x, /brand/logo@2x.webp 2x"
@@ -18,7 +18,7 @@ export function Logo({ size = 'md' }: { size?: 'md' | 'lg' }) {
         height={179}
         className={`${h} w-auto transition duration-500 group-hover:-translate-y-0.5 group-hover:drop-shadow-[0_8px_16px_rgb(47_91_255/0.35)]`}
       />
-    </Link>
+    </a>
   );
 }
 
@@ -26,7 +26,7 @@ const NAV = [
   { href: '/features/', label: 'Features' },
   { href: '/security/', label: 'Security' },
   { href: '/pricing/', label: 'Pricing' },
-  { href: '/docs/', label: 'Docs' },
+  { href: '/docs/', label: 'Developers' },
   { href: '/contact/', label: 'Contact' },
 ];
 
@@ -52,7 +52,7 @@ export function Header() {
           {NAV.map((n) => {
             const active = pathname.startsWith(n.href);
             return (
-              <Link
+              <a
                 key={n.href}
                 href={n.href}
                 className={`relative rounded-full px-3.5 py-1.5 transition-colors ${
@@ -67,7 +67,7 @@ export function Header() {
                   />
                 )}
                 {n.label}
-              </Link>
+              </a>
             );
           })}
         </nav>
@@ -82,7 +82,7 @@ export function Header() {
             href={site.portalUrl}
             className="group relative overflow-hidden rounded-full bg-ink px-4.5 py-2 font-medium text-white transition hover:bg-cobalt"
           >
-            Get started
+            Start building
             <span className="ml-1 inline-block transition-transform group-hover:translate-x-0.5">
               →
             </span>
@@ -94,9 +94,9 @@ export function Header() {
         className="flex gap-5 overflow-x-auto border-t border-line px-5 py-2 text-sm text-ink-soft md:hidden"
       >
         {NAV.map((n) => (
-          <Link key={n.href} href={n.href} className="shrink-0">
+          <a key={n.href} href={n.href} className="shrink-0">
             {n.label}
-          </Link>
+          </a>
         ))}
       </nav>
     </motion.header>
@@ -146,9 +146,9 @@ export function Footer() {
             <ul className="mt-4 flex flex-col gap-2.5 text-[15px]">
               {c.links.map(([label, href]) => (
                 <li key={href}>
-                  <Link href={href!} className="text-ink-soft transition-colors hover:text-cobalt">
+                  <a href={href!} className="text-ink-soft transition-colors hover:text-cobalt">
                     {label}
-                  </Link>
+                  </a>
                 </li>
               ))}
             </ul>
