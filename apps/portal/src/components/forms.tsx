@@ -32,68 +32,6 @@ function SecretOnce({ clientId, secret }: { clientId?: string; secret?: string }
   );
 }
 
-export function CreateApplicationForm({ action }: { action: FormAction }) {
-  const [state, formAction, pending] = useActionState(action, {});
-  return (
-    <form action={formAction} className={ui.cardStack}>
-      <h2 className={ui.h2}>Register an application</h2>
-      <label className={ui.label}>
-        Name
-        <input className={ui.input} name="name" required minLength={2} maxLength={100} />
-      </label>
-      <div className={ui.row}>
-        <label className={ui.label}>
-          Type
-          <select className={ui.input} name="type" defaultValue="WEB">
-            <option value="WEB">Web app (server-side, confidential)</option>
-            <option value="SPA">Single-page app (public, PKCE)</option>
-            <option value="NATIVE">Native / mobile (public, PKCE)</option>
-          </select>
-        </label>
-        <label className={ui.label}>
-          Environment
-          <select className={ui.input} name="environment" defaultValue="DEVELOPMENT">
-            <option value="DEVELOPMENT">Development</option>
-            <option value="PRODUCTION">Production</option>
-          </select>
-        </label>
-      </div>
-      <label className={ui.label}>
-        Redirect URIs <span className={ui.muted}>(one per line, exact match)</span>
-        <textarea
-          className={ui.textarea}
-          name="redirectUris"
-          required
-          rows={2}
-          placeholder="https://app.example.com/callback"
-        />
-      </label>
-      <label className={ui.label}>
-        Post-logout redirect URIs <span className={ui.muted}>(optional)</span>
-        <textarea className={ui.textarea} name="postLogoutRedirectUris" rows={2} />
-      </label>
-      <label className={ui.label}>
-        Allowed CORS origins <span className={ui.muted}>(SPA only, optional)</span>
-        <textarea
-          className={ui.textarea}
-          name="allowedOrigins"
-          rows={1}
-          placeholder="https://app.example.com"
-        />
-      </label>
-      <button className={ui.primary} type="submit" disabled={pending}>
-        Create application
-      </button>
-      {state.error && (
-        <p className={ui.error} role="alert">
-          {state.error}
-        </p>
-      )}
-      <SecretOnce clientId={state.clientId} secret={state.secret} />
-    </form>
-  );
-}
-
 export function ApplicationSettingsForm({
   action,
   defaults,

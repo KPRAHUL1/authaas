@@ -33,36 +33,57 @@ test('developer signs up, creates an organization and registers an application',
   await page.getByRole('button', { name: 'Create a passkey' }).click();
   await page.getByRole('button', { name: 'Skip for now' }).click();
 
-  await expect(page.getByRole('heading', { name: 'Organizations' })).toBeVisible();
-  await expect(page.getByText('Sign out (Grace Hopper)')).toBeVisible();
+  // First run: no organizations yet, so the portal opens the setup wizard.
+  await expect(page.getByRole('heading', { name: 'Create your organization' })).toBeVisible();
+  await expect(page.locator('#account-menu')).toContainText('Grace Hopper');
 
-  await page.getByLabel('New organization').fill('Acme Inc');
-  await page.getByRole('button', { name: 'Create organization' }).click();
-  await expect(page.getByRole('heading', { name: 'Acme Inc' })).toBeVisible();
+  await page.getByLabel('Organization name').fill('Acme Inc');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'What are you building?' })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('step')).toBe('type');
 
-  await page.getByLabel('Name', { exact: true }).fill('Acme Web');
-  await page.getByLabel(/Redirect URIs/).fill('https://acme.example/callback');
-  await page.getByRole('button', { name: 'Create application' }).click();
-  await expect(page.locator('#new-client-id')).toHaveText(/^app_[\w-]+$/);
-  await expect(page.locator('#new-client-secret')).toHaveText(/^[\w-]{43}$/);
+  await page.getByRole('link', { name: /^Web app/ }).click();
+  await page.getByLabel('App name').fill('Acme Web');
 
   // Policy is enforced server-side: http is not allowed outside localhost.
-  await page.getByLabel('Name', { exact: true }).fill('Bad App');
-  await page.getByLabel(/Redirect URIs/).fill('http://acme.example/callback');
+  await page.getByLabel('Redirect URL').fill('http://acme.example/callback');
   await page.getByRole('button', { name: 'Create application' }).click();
   await expect(
     page.getByRole('alert').filter({ hasText: 'http is only allowed for localhost' }),
   ).toBeVisible();
 
-  await page.reload();
-  await page.getByRole('link', { name: 'Acme Web' }).click();
-  await expect(page.getByRole('heading', { name: 'Integration' })).toBeVisible();
+  await page.getByLabel('Redirect URL').fill('https://acme.example/callback');
+  await page.getByRole('button', { name: 'Create application' }).click();
+  await expect(page.locator('#new-client-id')).toHaveText(/^app_[\w-]+$/);
+  await expect(page.locator('#new-client-secret')).toHaveText(/^[\w-]{43}$/);
+  await expect(page.getByText('Copy the client secret now.')).toBeVisible();
+  await expect(page.getByText('clientSecret: process.env.AUTHORA_CLIENT_SECRET')).toBeVisible();
 
-  await page.getByRole('link', { name: 'Applications' }).first().click();
-  await page.getByRole('link', { name: 'Audit log' }).click();
+  // Refreshing the last step keeps the step but never shows the secret again.
+  await page.reload();
+  await expect(page.locator('#new-client-id')).toBeVisible();
+  await expect(page.locator('#new-client-secret')).toHaveCount(0);
+
+  await page.getByRole('link', { name: 'Open the app’s getting-started page' }).click();
+  await expect(page.getByRole('heading', { name: 'Acme Web' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Getting started' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  const clientId = await page.locator('#app-client-id').innerText();
+  await expect(page.getByText(`clientId: '${clientId}'`)).toBeVisible();
+
+  const nav = page.getByRole('navigation', { name: 'Organization' });
+  await nav.getByRole('link', { name: 'Overview' }).click();
+  const checklist = page.locator('#setup-checklist');
+  await expect(checklist).toContainText('App registered (done)');
+  await expect(checklist).toContainText('First sign-in received (to do)');
+
+  await nav.getByRole('link', { name: 'Audit log' }).click();
   await expect(page.getByText('application.created')).toBeVisible();
 
-  await page.getByRole('link', { name: 'Account' }).click();
+  await page.locator('#account-menu > summary').click();
+  await page.getByRole('link', { name: 'Account', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Passkeys' })).toBeVisible();
   await expect(page.getByText('No recovery method')).toBeVisible();
 });
@@ -76,9 +97,13 @@ test('an owner invites a teammate, who joins as a read-only member', async ({ br
   await ownerPage.getByLabel('Name').fill('Olivia Owner');
   await ownerPage.getByRole('button', { name: 'Create a passkey' }).click();
   await ownerPage.getByRole('button', { name: 'Skip for now' }).click();
-  await ownerPage.getByLabel('New organization').fill('Team Co');
-  await ownerPage.getByRole('button', { name: 'Create organization' }).click();
-  await ownerPage.getByRole('link', { name: 'Members' }).click();
+  await ownerPage.getByLabel('Organization name').fill('Team Co');
+  await ownerPage.getByRole('button', { name: 'Continue' }).click();
+  await ownerPage.getByRole('link', { name: /^Skip for now/ }).click();
+  await ownerPage
+    .getByRole('navigation', { name: 'Organization' })
+    .getByRole('link', { name: 'Team' })
+    .click();
 
   const bobEmail = `bob.${Date.now()}@example.com`;
   await ownerPage.getByLabel('Email').fill(bobEmail);
@@ -109,7 +134,11 @@ test('an owner invites a teammate, who joins as a read-only member', async ({ br
   await bob.getByRole('button', { name: 'Accept invitation' }).click();
   await expect(bob.getByRole('heading', { name: /Team Co/ })).toBeVisible();
   await expect(bob.getByText('You have read-only access.')).toBeVisible();
-  await expect(bob.getByRole('button', { name: 'Create application' })).toHaveCount(0);
+  await bob
+    .getByRole('navigation', { name: 'Organization' })
+    .getByRole('link', { name: 'Applications' })
+    .click();
+  await expect(bob.getByRole('link', { name: 'Register an application' })).toHaveCount(0);
 
   // The same link cannot be used again.
   await bob.goto(link);
@@ -131,6 +160,10 @@ test('an owner invites a teammate, who joins as a read-only member', async ({ br
   await expect(row.getByLabel('Role for Bob Builder')).toHaveValue('ADMIN');
   await bob.goto(`${PORTAL}/`);
   await bob.getByRole('link', { name: 'Team Co' }).click();
-  await expect(bob.getByRole('button', { name: 'Create application' })).toBeVisible();
+  await bob
+    .getByRole('navigation', { name: 'Organization' })
+    .getByRole('link', { name: 'Applications' })
+    .click();
+  await expect(bob.getByRole('link', { name: 'Register an application' })).toBeVisible();
   await bobContext.close();
 });

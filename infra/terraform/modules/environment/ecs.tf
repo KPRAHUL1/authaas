@@ -99,7 +99,7 @@ locals {
     AUTH_ORIGIN             = "https://${var.auth_domain}"
     OIDC_ISSUER             = local.issuer
     WEBAUTHN_RP_ID          = var.auth_domain
-    WEBAUTHN_RP_NAME        = "AuthaaS"
+    WEBAUTHN_RP_NAME        = "Authora"
     MANAGEMENT_API_AUDIENCE = "urn:authaas:management"
     MAIL_FROM               = var.mail_from
     SMS_PROVIDER            = var.sms_provider
@@ -201,6 +201,7 @@ module "portal" {
     PORTAL_ORIGIN    = "https://${var.portal_domain}"
     PORTAL_CLIENT_ID = "authaas-portal"
     API_INTERNAL_URL = "http://api:4000"
+    DOCS_URL         = "https://${var.web_domain}/docs"
   }
   secrets = {
     PORTAL_CLIENT_SECRET  = local.secret.PORTAL_CLIENT_SECRET

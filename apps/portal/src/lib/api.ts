@@ -1,6 +1,7 @@
 import 'server-only';
 import type { ApiErrorBody } from '@authaas/shared';
 import { redirect } from 'next/navigation';
+import { cache } from 'react';
 import { env } from './env';
 import { sessionStore } from './session';
 
@@ -40,6 +41,10 @@ export async function api<T>(
   }
   return data as T;
 }
+
+/** Read once per request: the organization layout and its pages both need these. */
+export const getMe = cache(() => api<Me>('/v1/me'));
+export const getOrg = cache((orgId: string) => api<Organization>(`/v1/organizations/${orgId}`));
 
 // ─── Response types ──────────────────────────────────────────────────────────
 

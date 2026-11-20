@@ -1,6 +1,6 @@
 import Link from 'next/link';
-import { api, type AuditEvent, type Organization } from '@/lib/api';
-import { OrgHeader } from '@/components/org-tabs';
+import { EmptyState, PageHeader } from '@/components/page';
+import { api, getOrg, type AuditEvent } from '@/lib/api';
 import { ui } from '@/lib/ui';
 
 export default async function AuditPage({
@@ -14,16 +14,23 @@ export default async function AuditPage({
   const { before } = await searchParams;
   const query = before ? `?before=${encodeURIComponent(before)}` : '';
   const [org, events] = await Promise.all([
-    api<Organization>(`/v1/organizations/${orgId}`),
+    getOrg(orgId),
     api<AuditEvent[]>(`/v1/organizations/${orgId}/audit-events${query}`),
   ]);
   const last = events.at(-1);
 
   return (
     <>
-      <OrgHeader orgId={orgId} name={org.name} role={org.role} active="audit" />
+      <PageHeader
+        title="Audit log"
+        description={`Security and admin events in this organization, newest first. Use it to check who changed what.${
+          org.role === 'MEMBER' ? ' IP addresses are shown to admins and owners only.' : ''
+        }`}
+      />
       {events.length === 0 ? (
-        <p className={ui.muted}>No events.</p>
+        <EmptyState title={before ? 'No older events' : 'No events yet'}>
+          <p>Changes to apps and the team, and consents in your apps, show up here.</p>
+        </EmptyState>
       ) : (
         <table className={ui.table}>
           <thead>

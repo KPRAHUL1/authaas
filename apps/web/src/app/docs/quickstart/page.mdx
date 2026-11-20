@@ -7,13 +7,12 @@ SDK, and add three routes: login, callback and logout.
 
 ## 1. Register your application
 
-1. Sign in to the developer portal and create an **organization**.
-2. Under **Applications**, choose **Register an application**:
-   - **Type**: Web app (server-side, confidential)
-   - **Environment**: Development
-   - **Redirect URIs**: `http://localhost:8080/callback`
-   - **Post-logout redirect URIs**: `http://localhost:8080/`
-3. Copy the **Client ID** and **Client secret**. The secret is shown only once.
+1. Sign in to the developer portal. The setup wizard starts on your first visit (or choose
+   **New organization** in the organization switcher).
+2. Name your **organization**, then pick **Web app** as the app type.
+3. Name the app and keep the redirect URL `http://localhost:8080/callback`.
+4. Copy the **Client ID** and **Client secret** from the last step. The secret is shown only once.
+   The app's **Getting started** tab shows this guide's code with your values filled in.
 
 <Callout type="warning">
   Keep the client secret on your server, in an environment variable or secrets manager. Never ship
@@ -34,9 +33,9 @@ npm install @authaas/sdk-node express
 
 ```bash
 # .env
-AUTHAAS_ISSUER=https://auth.example.com/oidc
-AUTHAAS_CLIENT_ID=app_xxxxxxxxxxxxxxxxxxxxxx
-AUTHAAS_CLIENT_SECRET=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+AUTHORA_ISSUER=https://auth.example.com/oidc
+AUTHORA_CLIENT_ID=app_xxxxxxxxxxxxxxxxxxxxxx
+AUTHORA_CLIENT_SECRET=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ```
 
 ## 3. Add login, callback and logout
@@ -47,9 +46,9 @@ import session from 'express-session';
 import { createAuthClient } from '@authaas/sdk-node';
 
 const auth = await createAuthClient({
-  issuer: process.env.AUTHAAS_ISSUER!,
-  clientId: process.env.AUTHAAS_CLIENT_ID!,
-  clientSecret: process.env.AUTHAAS_CLIENT_SECRET,
+  issuer: process.env.AUTHORA_ISSUER!,
+  clientId: process.env.AUTHORA_CLIENT_ID!,
+  clientSecret: process.env.AUTHORA_CLIENT_SECRET,
   redirectUri: 'http://localhost:8080/callback',
   scope: 'openid profile email',
 });

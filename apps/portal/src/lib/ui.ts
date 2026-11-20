@@ -16,7 +16,7 @@ export const ui = {
   nav: 'flex items-center gap-1',
   navLink:
     'rounded-full px-3.5 py-1.5 text-[15px] text-ink-soft transition-colors hover:bg-cobalt-wash hover:text-ink',
-  container: 'stagger mx-auto max-w-5xl px-5 pt-8 pb-20',
+  container: 'stagger mx-auto max-w-6xl px-4 pt-8 pb-20 sm:px-6',
   hero: 'relative flex flex-col items-center gap-6 overflow-hidden px-4 py-24 text-center',
 
   h1: 'mt-2 mb-5 flex flex-wrap items-center gap-3 font-display text-[32px] leading-tight font-semibold tracking-tight',
@@ -51,6 +51,7 @@ export const ui = {
   linkButton:
     'cursor-pointer rounded-full px-3.5 py-1.5 text-[15px] text-ink-soft transition-colors hover:bg-cobalt-wash hover:text-ink',
 
+  help: 'text-[13px] leading-relaxed font-normal text-ink-soft',
   error: 'text-sm font-medium text-red-700',
   success: 'text-sm font-medium text-emerald-700',
   warning: 'rounded-xl border border-amber/40 bg-amber/10 px-4 py-3 text-[15px] text-ink',
@@ -66,6 +67,22 @@ export const ui = {
   tabs: 'mb-6 flex gap-1 rounded-full border border-line bg-white p-1 shadow-[0_1px_2px_rgb(11_13_18/0.04)] sm:w-max',
   tab: 'rounded-full px-4 py-1.5 text-[15px] text-ink-soft transition-colors hover:text-ink',
   tabActive: 'rounded-full bg-ink px-4 py-1.5 text-[15px] font-medium text-white',
+
+  // Sidebar, menus and choice cards.
+  sideLink:
+    'shrink-0 rounded-lg px-3 py-2 text-[15px] whitespace-nowrap text-ink-soft transition-colors hover:bg-cobalt-wash hover:text-ink ' +
+    focus,
+  sideLinkActive:
+    'shrink-0 rounded-lg bg-cobalt-wash px-3 py-2 text-[15px] font-medium whitespace-nowrap text-cobalt ' +
+    focus,
+  menuButton:
+    'flex cursor-pointer list-none items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[15px] transition hover:border-ink/20 [&::-webkit-details-marker]:hidden ' +
+    focus,
+  menuPanel: `absolute z-40 mt-2 flex min-w-60 flex-col p-1.5 ${surface}`,
+  menuItem:
+    'flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-[15px] text-ink transition-colors hover:bg-cobalt-wash ' +
+    focus,
+  choice: `flex flex-col gap-1.5 p-5 text-ink no-underline transition hover:border-cobalt/50 hover:shadow-[0_18px_40px_-20px_rgb(31_75_255/0.45)] ${surface} ${focus}`,
 
   table: 'block w-full overflow-x-auto text-[15px] sm:table sm:border-collapse',
   th: 'border-b border-line px-2 py-2.5 text-left align-top font-mono text-[11px] font-medium tracking-wider text-ink-soft/80 uppercase',

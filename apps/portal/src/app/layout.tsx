@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { Bricolage_Grotesque, Hanken_Grotesk, JetBrains_Mono } from 'next/font/google';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { Dropdown } from '@/components/nav';
+import { env } from '@/lib/env';
 import { sessionStore } from '@/lib/session';
 import { ui } from '@/lib/ui';
 import './globals.css';
@@ -48,24 +50,36 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             </span>
           </Link>
           {session && (
-            <nav className={ui.nav}>
-              <Link className={ui.navLink} href="/">
-                Organizations
-              </Link>
-              <Link className={ui.navLink} href="/account">
-                Account
-              </Link>
-              <form action="/auth/logout" method="post" className="ml-2 flex items-center gap-2">
-                <span
-                  aria-hidden
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-cobalt to-cobalt-deep font-display text-sm font-semibold text-white"
-                >
-                  {initial}
-                </span>
-                <button className={ui.linkButton}>
-                  Sign out{session.name ? ` (${session.name})` : ''}
-                </button>
-              </form>
+            <nav className={ui.nav} aria-label="Account">
+              <a className={ui.navLink} href={env.docsUrl}>
+                Docs
+              </a>
+              <Dropdown
+                id="account-menu"
+                align="right"
+                label={
+                  <>
+                    <span
+                      aria-hidden
+                      className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-cobalt to-cobalt-deep font-display text-sm font-semibold text-white"
+                    >
+                      {initial}
+                    </span>
+                    <span className="max-w-40 truncate">{session.name ?? 'Account'}</span>
+                    <span className="sr-only">: account menu</span>
+                  </>
+                }
+              >
+                <Link className={ui.menuItem} href="/account">
+                  Account
+                </Link>
+                <Link className={ui.menuItem} href="/">
+                  All organizations
+                </Link>
+                <form action="/auth/logout" method="post">
+                  <button className={ui.menuItem}>Sign out</button>
+                </form>
+              </Dropdown>
             </nav>
           )}
         </header>

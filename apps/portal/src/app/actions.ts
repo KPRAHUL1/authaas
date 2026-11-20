@@ -1,10 +1,16 @@
 'use server';
 
-import { createApplicationSchema, updateApplicationSchema } from '@authaas/shared';
+import {
+  createApplicationSchema,
+  createOrganizationSchema,
+  ErrorCodes,
+  updateApplicationSchema,
+} from '@authaas/shared';
 import { revalidatePath } from 'next/cache';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { api, ApiError, type Application } from '@/lib/api';
+import { env } from '@/lib/env';
 import { safeReturnTo } from '@/lib/return-to';
 import { stepUpStore } from '@/lib/session';
 
@@ -16,7 +22,13 @@ export interface ActionState {
   ok?: boolean;
   /** Recovery codes, shown exactly once after generating them. */
   codes?: string[];
+  appId?: string;
+  redirectUri?: string;
+  /** Messages shown under the form field they belong to. */
+  fieldErrors?: FieldErrors;
 }
+
+export type FieldErrors = Partial<Record<'name' | 'redirectUri', string>>;
 
 const lines = (v: FormDataEntryValue | null) =>
   String(v ?? '')
@@ -28,44 +40,96 @@ const failure = (err: unknown): ActionState => ({
   error: err instanceof ApiError ? err.message : 'Something went wrong',
 });
 
-export async function createOrganization(formData: FormData) {
-  const org = await api<{ id: string }>('/v1/organizations', {
-    method: 'POST',
-    body: { name: String(formData.get('name') ?? '') },
-  });
-  redirect(`/orgs/${org.id}`);
-}
-
-export async function createApplication(
-  orgId: string,
+export async function createOrganization(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const parsed = createApplicationSchema.safeParse({
-    name: formData.get('name'),
-    type: formData.get('type'),
-    environment: formData.get('environment'),
-    redirectUris: lines(formData.get('redirectUris')),
-    postLogoutRedirectUris: lines(formData.get('postLogoutRedirectUris')),
-    allowedOrigins: lines(formData.get('allowedOrigins')),
-  });
-  if (!parsed.success)
-    return {
-      error: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
-    };
+  const parsed = createOrganizationSchema.safeParse({ name: formData.get('name') ?? '' });
+  if (!parsed.success) return { fieldErrors: { name: 'Enter a name of 2 to 100 characters.' } };
+  let id: string;
   try {
-    const app = await api<Application & { clientSecret: string | null }>(
-      `/v1/organizations/${orgId}/applications`,
-      {
-        method: 'POST',
-        body: parsed.data,
-      },
-    );
-    revalidatePath(`/orgs/${orgId}`);
-    return { ok: true, clientId: app.clientId, secret: app.clientSecret ?? undefined };
+    ({ id } = await api<{ id: string }>('/v1/organizations', {
+      method: 'POST',
+      body: parsed.data,
+    }));
   } catch (err) {
     return failure(err);
   }
+  revalidatePath('/', 'layout');
+  redirect(`/onboarding?org=${id}&step=type`);
+}
+
+const httpOrigin = (uri: string) => {
+  try {
+    const url = new URL(uri);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? [url.origin] : [];
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * Onboarding step 3: one redirect URL. A single-page app also gets that URL's origin as its
+ * allowed CORS origin, which the browser needs to call the token endpoint.
+ */
+export async function registerApplication(
+  orgId: string,
+  type: 'WEB' | 'SPA' | 'NATIVE',
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const redirectUri = String(formData.get('redirectUri') ?? '').trim();
+  const parsed = createApplicationSchema.safeParse({
+    name: formData.get('name') ?? '',
+    type,
+    environment: formData.get('environment') ?? undefined,
+    redirectUris: redirectUri ? [redirectUri] : [],
+    allowedOrigins: type === 'SPA' ? httpOrigin(redirectUri) : [],
+  });
+  if (!parsed.success) {
+    const fieldErrors: FieldErrors = {};
+    for (const issue of parsed.error.issues) {
+      if (issue.path[0] === 'name') fieldErrors.name = 'Enter a name of 2 to 100 characters.';
+      else if (issue.path[0] === 'redirectUris')
+        fieldErrors.redirectUri = redirectUri
+          ? 'Enter a full URL such as http://localhost:8080/callback, with no # or *.'
+          : 'Enter the URL Authora sends users back to after sign-in.';
+      else return { error: 'Choose an environment and try again.' };
+    }
+    return { fieldErrors };
+  }
+  try {
+    const app = await api<Application & { clientSecret: string | null }>(
+      `/v1/organizations/${orgId}/applications`,
+      { method: 'POST', body: parsed.data },
+    );
+    revalidatePath(`/orgs/${orgId}`, 'layout');
+    return {
+      ok: true,
+      appId: app.id,
+      clientId: app.clientId,
+      redirectUri: app.redirectUris[0],
+      secret: app.clientSecret ?? undefined,
+    };
+  } catch (err) {
+    // The API's own checks beyond the schema are the redirect URI policy.
+    if (err instanceof ApiError && err.code === ErrorCodes.VALIDATION_FAILED)
+      return { fieldErrors: { redirectUri: err.message } };
+    return failure(err);
+  }
+}
+
+/** Hides the setup checklist on an organization's overview, for this browser. */
+export async function dismissChecklist(orgId: string) {
+  if (!/^[\w-]{1,64}$/.test(orgId)) return;
+  (await cookies()).set(`checklist_${orgId}`, 'hidden', {
+    httpOnly: true,
+    secure: env.origin.startsWith('https:'),
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 60 * 60 * 24 * 365,
+  });
+  revalidatePath(`/orgs/${orgId}`);
 }
 
 export async function updateApplication(
@@ -112,7 +176,7 @@ export async function rotateSecret(orgId: string, appId: string): Promise<Action
 
 export async function deleteApplication(orgId: string, appId: string) {
   await api(`/v1/organizations/${orgId}/applications/${appId}`, { method: 'DELETE' });
-  redirect(`/orgs/${orgId}`);
+  redirect(`/orgs/${orgId}/apps`);
 }
 
 /**

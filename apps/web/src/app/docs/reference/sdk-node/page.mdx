@@ -17,7 +17,7 @@ PKCE S256 with `state` and `nonce`, and configures itself from discovery.
 const auth = await createAuthClient({
   issuer: 'https://auth.example.com/oidc',
   clientId: 'app_xxxxxxxxxxxxxxxxxxxxxx',
-  clientSecret: process.env.AUTHAAS_CLIENT_SECRET, // web apps only
+  clientSecret: process.env.AUTHORA_CLIENT_SECRET, // web apps only
   redirectUri: 'https://app.example.com/callback',
   scope: 'openid profile email', // default: 'openid profile'
 });

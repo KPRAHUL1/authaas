@@ -1,24 +1,17 @@
 import { changeMemberRole, inviteMember, removeMember, revokeInvitation } from '@/app/actions';
 import { ConfirmButton } from '@/components/forms';
-import { OrgHeader } from '@/components/org-tabs';
+import { PageHeader, ReadOnlyNote } from '@/components/page';
 import { StepUpNotice } from '@/components/step-up';
 import { InviteForm, RemoveMemberButton, RoleSelect } from '@/components/team-forms';
-import {
-  api,
-  type Invitation,
-  type Me,
-  type Member,
-  type Organization,
-  type Role,
-} from '@/lib/api';
+import { api, getMe, getOrg, type Invitation, type Member, type Role } from '@/lib/api';
 import { ui } from '@/lib/ui';
 
 export default async function MembersPage({ params }: { params: Promise<{ orgId: string }> }) {
   const { orgId } = await params;
   const [org, members, me] = await Promise.all([
-    api<Organization>(`/v1/organizations/${orgId}`),
+    getOrg(orgId),
     api<Member[]>(`/v1/organizations/${orgId}/members`),
-    api<Me>('/v1/me'),
+    getMe(),
   ]);
   const role = org.role as Role;
   const isOwner = role === 'OWNER';
@@ -31,7 +24,15 @@ export default async function MembersPage({ params }: { params: Promise<{ orgId:
 
   return (
     <>
-      <OrgHeader orgId={orgId} name={org.name} role={org.role} active="members" />
+      <PageHeader
+        title="Team"
+        description="People who can see this organization in the portal. Owners and admins change apps and invite people; members have read-only access."
+      />
+      {!canManage && (
+        <ReadOnlyNote>
+          You have read-only access. Ask an admin or owner to invite people or change roles.
+        </ReadOnlyNote>
+      )}
 
       {canManage && (
         <StepUpNotice returnTo={`/orgs/${orgId}/members`}>
@@ -41,6 +42,11 @@ export default async function MembersPage({ params }: { params: Promise<{ orgId:
 
       <section className={ui.cardStack}>
         <h2 className={ui.h2}>Members</h2>
+        {members.length === 1 && (
+          <p className={ui.muted}>
+            It’s just you so far.{canManage && ' Invite a teammate below.'}
+          </p>
+        )}
         <table className={ui.table}>
           <thead>
             <tr>

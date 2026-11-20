@@ -23,6 +23,10 @@ export const env = {
   get sessionSecret() {
     return required('PORTAL_SESSION_SECRET');
   },
+  /** Public docs site, for "read the guide" links. Runtime setting, so no rebuild per stage. */
+  get docsUrl() {
+    return (process.env.DOCS_URL || 'http://localhost:3003/docs').replace(/\/$/, '');
+  },
   /** Server-to-server URL of the API (inside the VPC in AWS). */
   get apiUrl() {
     return required('API_INTERNAL_URL');

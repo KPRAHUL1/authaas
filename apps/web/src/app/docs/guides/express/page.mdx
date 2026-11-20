@@ -14,9 +14,9 @@ import { createAuthClient, type AuthClient } from '@authaas/sdk-node';
 let client: Promise<AuthClient> | undefined;
 export const auth = () =>
   (client ??= createAuthClient({
-    issuer: process.env.AUTHAAS_ISSUER!,
-    clientId: process.env.AUTHAAS_CLIENT_ID!,
-    clientSecret: process.env.AUTHAAS_CLIENT_SECRET,
+    issuer: process.env.AUTHORA_ISSUER!,
+    clientId: process.env.AUTHORA_CLIENT_ID!,
+    clientSecret: process.env.AUTHORA_CLIENT_SECRET,
     redirectUri: `${process.env.APP_ORIGIN}/callback`,
     scope: 'openid profile email offline_access',
   }).catch((err) => {

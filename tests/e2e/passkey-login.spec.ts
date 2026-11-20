@@ -128,7 +128,8 @@ test.describe.serial('passkey lifecycle through the sample app (Acme Notes)', ()
     // Same browser: the auth-domain session gives single sign-on into the portal.
     await page.goto(process.env.PORTAL_ORIGIN ?? 'http://localhost:3000');
     await page.click('#portal-login');
-    await page.getByRole('link', { name: 'Account' }).click();
+    await page.locator('#account-menu > summary').click();
+    await page.getByRole('link', { name: 'Account', exact: true }).click();
     const row = page.getByRole('row', { name: /Acme Notes/ });
     await expect(row).toContainText('email');
     page.once('dialog', (d) => void d.accept());

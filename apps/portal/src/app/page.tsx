@@ -1,8 +1,9 @@
 import Link from 'next/link';
-import { api, type Me } from '@/lib/api';
+import { redirect } from 'next/navigation';
+import { PageHeader } from '@/components/page';
+import { getMe } from '@/lib/api';
 import { sessionStore } from '@/lib/session';
 import { ui } from '@/lib/ui';
-import { createOrganization } from './actions';
 
 const gridBg =
   'bg-[linear-gradient(to_right,rgb(11_13_18/0.045)_1px,transparent_1px),linear-gradient(to_bottom,rgb(11_13_18/0.045)_1px,transparent_1px)] bg-[size:44px_44px] [mask-image:radial-gradient(ellipse_70%_60%_at_50%_40%,black_40%,transparent_100%)]';
@@ -35,83 +36,49 @@ export default async function Home() {
     );
   }
 
-  const me = await api<Me>('/v1/me');
+  const me = await getMe();
+  // First run: nothing to list yet, so start the setup wizard.
+  if (me.memberships.length === 0) redirect('/onboarding');
+
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className={ui.crumbs}>Workspace</p>
-          <h1 className={ui.h1}>Organizations</h1>
-        </div>
-      </div>
-
-      {me.memberships.length === 0 ? (
-        <div className="relative overflow-hidden rounded-3xl border border-dashed border-ink/15 bg-[radial-gradient(80%_120%_at_50%_0%,#eef2ff,white_65%)] px-6 py-14 text-center">
-          <div className={`absolute inset-0 ${gridBg}`} aria-hidden />
-          <div className="relative mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-ink text-white shadow-[0_12px_30px_-10px_rgb(11_13_18/0.6)]">
-            <svg
-              viewBox="0 0 24 24"
-              className="h-6 w-6"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              aria-hidden
+      <PageHeader
+        title="Organizations"
+        description="Pick an organization to manage its apps, users and team, or create a new one for another company or project."
+        actions={
+          <Link className={ui.primary} href="/onboarding">
+            New organization
+          </Link>
+        }
+      />
+      <ul className="grid gap-4 p-0 sm:grid-cols-2">
+        {me.memberships.map((m) => (
+          <li key={m.organization.id} className="list-none">
+            <Link
+              href={`/orgs/${m.organization.id}`}
+              className="group flex items-center gap-4 rounded-2xl border border-line bg-white p-5 transition duration-300 hover:-translate-y-0.5 hover:border-cobalt/40 hover:shadow-[0_18px_40px_-20px_rgb(31_75_255/0.45)]"
             >
-              <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6" />
-            </svg>
-          </div>
-          <p className="relative mt-5 font-display text-xl font-semibold">No organizations yet</p>
-          <p className={`relative mx-auto mt-2 max-w-md ${ui.muted}`}>
-            You are not a member of any organization yet. Create one to register applications.
-          </p>
-        </div>
-      ) : (
-        <ul className="grid gap-4 sm:grid-cols-2">
-          {me.memberships.map((m) => (
-            <li key={m.organization.id}>
-              <Link
-                href={`/orgs/${m.organization.id}`}
-                className="group flex items-center gap-4 rounded-2xl border border-line bg-white p-5 transition duration-300 hover:-translate-y-0.5 hover:border-cobalt/40 hover:shadow-[0_18px_40px_-20px_rgb(31_75_255/0.45)]"
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cobalt-wash font-display text-lg font-semibold text-cobalt transition group-hover:bg-cobalt group-hover:text-white">
+                {m.organization.name.charAt(0).toUpperCase()}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-display text-[17px] font-semibold text-ink">
+                  {m.organization.name}
+                </span>
+                <span className="mt-1 inline-flex">
+                  <span className={ui.badge}>{m.role.toLowerCase()}</span>
+                </span>
+              </span>
+              <span
+                className="text-ink-soft transition-transform group-hover:translate-x-1"
+                aria-hidden
               >
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cobalt-wash font-display text-lg font-semibold text-cobalt transition group-hover:bg-cobalt group-hover:text-white">
-                  {m.organization.name.charAt(0).toUpperCase()}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-display text-[17px] font-semibold text-ink">
-                    {m.organization.name}
-                  </span>
-                  <span className="mt-1 inline-flex">
-                    <span className={ui.badge}>{m.role.toLowerCase()}</span>
-                  </span>
-                </span>
-                <span
-                  className="text-ink-soft transition-transform group-hover:translate-x-1"
-                  aria-hidden
-                >
-                  →
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <form action={createOrganization} className={ui.cardInline}>
-        <label className={`${ui.label} min-w-60 flex-1`}>
-          New organization
-          <input
-            className={ui.input}
-            name="name"
-            required
-            minLength={2}
-            maxLength={100}
-            placeholder="Acme Inc."
-          />
-        </label>
-        <button className={ui.primary} type="submit">
-          Create organization
-        </button>
-      </form>
+                →
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </>
   );
 }
