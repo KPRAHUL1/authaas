@@ -38,6 +38,7 @@ model User {
   consents      UserConsent[]
   recoveryCodes RecoveryCode[]
   recoveries    RecoveryRequest[]
+  sessions      SessionActivity[]
 
   @@map("users")
 }
@@ -228,8 +229,11 @@ model OrganizationUser {
   userId         String   @db.Uuid
   /// Pairwise OIDC `sub` for this organization. Stable, opaque, unique per (org, user).
   subject        String   @unique
-  firstSeenAt    DateTime @default(now())
-  lastSeenAt     DateTime @default(now())
+  firstSeenAt    DateTime  @default(now())
+  lastSeenAt     DateTime  @default(now())
+  /// Set while the organization blocks this user (ADR 0010): its clients refuse them at
+  /// authorization, the token endpoint and UserInfo. Other organizations are not affected.
+  blockedAt      DateTime?
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -328,6 +332,24 @@ model OidcPayload {
   @@index([accountId, type])
   @@index([expiresAt])
   @@map("oidc_payloads")
+}
+
+/// Where and when a provider session was last used, for the account page's "Active sessions &
+/// devices". Keyed by the session's `uid` (not its id, which is the cookie value). Rows whose
+/// session no longer exists are deleted by the OIDC cleanup job.
+model SessionActivity {
+  sessionUid   String   @id
+  userId       String   @db.Uuid
+  /// The browser that signed in or last authorized through this session.
+  userAgent    String?
+  ip           String?
+  createdAt    DateTime @default(now())
+  lastActiveAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session_activity")
 }
 
 enum SigningKeyStatus {

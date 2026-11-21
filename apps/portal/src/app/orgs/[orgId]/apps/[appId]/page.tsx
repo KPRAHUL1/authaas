@@ -16,7 +16,7 @@ import {
 } from '@/components/forms';
 import { PageHeader, ReadOnlyNote } from '@/components/page';
 import { StepUpNotice } from '@/components/step-up';
-import { api, getOrg, type Application, type OrgUser } from '@/lib/api';
+import { api, getOrg, type Application, type OrgUserPage } from '@/lib/api';
 import { env, tryCallbackUrl } from '@/lib/env';
 import { defaultFramework, FRAMEWORKS, snippets, TYPE_LABELS } from '@/lib/snippets';
 import { ui } from '@/lib/ui';
@@ -30,10 +30,10 @@ export default async function ApplicationPage({
 }) {
   const { orgId, appId } = await params;
   const query = await searchParams;
-  const [app, org, users] = await Promise.all([
+  const [app, org, { users }] = await Promise.all([
     api<Application>(`/v1/organizations/${orgId}/applications/${appId}`),
     getOrg(orgId),
-    api<OrgUser[]>(`/v1/organizations/${orgId}/users`),
+    api<OrgUserPage>(`/v1/organizations/${orgId}/users?limit=1`),
   ]);
   const canManage = org.role !== 'MEMBER';
   const here = `/orgs/${orgId}/apps/${appId}`;

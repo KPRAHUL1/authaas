@@ -250,10 +250,11 @@ describe('account security', () => {
     await t.stepUp(token);
     await t.prisma.oidcPayload.create({
       data: {
-        id: 'laptop',
+        id: 'laptop-cookie',
         type: 'Session',
+        uid: 'laptop',
         accountId: userId,
-        payload: {},
+        payload: { uid: 'laptop' },
         expiresAt: new Date(Date.now() + 60_000),
       },
     });

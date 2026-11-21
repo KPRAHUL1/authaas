@@ -34,7 +34,17 @@ opaque, and two organizations cannot match their users by comparing IDs.
 ## Users in the portal
 
 The portal's **Users** page lists everyone who signed in to your organization's apps, by their
-`sub` for your organization, with first and last sign-in times.
+`sub` for your organization, with first and last sign-in times. You can search by the start of
+a `sub`, and by email for users who allowed one of your apps to see it. You can sign a user out
+of your apps, block or remove them from your organization; you can never delete their Authora
+account, which belongs to them (see [Organizations](/docs/concepts/organizations/#users)).
+
+## When a user deletes their account
+
+Users can delete their Authora account from their account page. Their `sub` then no longer
+signs in anywhere and is never issued again: if the same person signs up later, they get a new
+identity and a new `sub`. Their refresh tokens stop working immediately. Treat the old `sub` as
+a closed account in your own database.
 
 ## Redirect URIs and hosts
 

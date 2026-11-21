@@ -36,6 +36,7 @@ the likely first candidates).
 | -------------------------------------------- | ---------- | ---------------------------------------------------- |
 | Users, passkeys, contacts, tenants, apps     | PostgreSQL | Authoritative, relational, backed up                 |
 | OIDC sessions, grants, codes, refresh tokens | PostgreSQL | Restarts and deploys must not log users out          |
+| Session activity (device, IP, last active)   | PostgreSQL | Shown on the account page; cleaned with sessions     |
 | Recovery codes (hashed), recovery requests   | PostgreSQL | Durable: codes are long-lived, waits last 24 hours   |
 | WebAuthn challenges, OTPs, rate limits       | Redis      | Short-lived, atomic `GETDEL` / `INCR`                |
 | Step-up timestamps, ceremonies and codes     | Redis      | 5-minute lifetime, server-side only                  |
@@ -70,4 +71,8 @@ the likely first candidates).
   URN namespace (ADR 0009).
 - "Try sign-in" redeems a code for claims only, never tokens, for admins of the app's
   organization, through a callback they enabled with step-up (ADR 0007).
+- An organization manages users only by pairwise subject: it can revoke and block them for its
+  own clients (enforced at authorization, the token endpoint and UserInfo) but never delete or
+  affect a global identity (ADR 0010). Deleting an organization revokes every grant of its
+  clients; deleting an account is refused while the user is an organization's last Owner.
 - Tokens, cookies and query strings are never logged.

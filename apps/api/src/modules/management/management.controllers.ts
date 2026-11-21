@@ -10,13 +10,17 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import {
   createApplicationSchema,
   createOrganizationSchema,
+  deleteAccountSchema,
+  deleteOrganizationSchema,
   ErrorCodes,
   otpCodeSchema,
+  renameOrganizationSchema,
   renamePasskeySchema,
   startContactVerificationSchema,
   stepUpRedeemSchema,
@@ -24,7 +28,7 @@ import {
   trySignInExchangeSchema,
   updateApplicationSchema,
 } from '@authaas/shared';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { ENV, type Env } from '../../config/env.js';
 import { AppError } from '../../common/errors.js';
@@ -42,9 +46,12 @@ import {
   StepUpService,
   UserService,
 } from '../identity/index.js';
-import { OidcService } from '../oidc/index.js';
+import { OidcService, SessionService } from '../oidc/index.js';
+import { AccountService } from './account.service.js';
 import { ApplicationService, toApplicationView } from './application.service.js';
 import { AccessTokenGuard, OrgMemberGuard } from './guards.js';
+import { streamJson } from './json-export.js';
+import { OrganizationService } from './organization.service.js';
 import { atLeast, RequireRole, RolesGuard } from './permissions.js';
 
 const userId = (req: Request) => req.auth!.userId;
@@ -63,10 +70,7 @@ const slugify = (name: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '')}`;
 
-interface SessionPayload {
-  loginTs?: number;
-  authorizations?: Record<string, { grantId?: string }>;
-}
+const day = () => new Date().toISOString().slice(0, 10);
 
 // ─── Current user ────────────────────────────────────────────────────────────
 
@@ -84,6 +88,8 @@ export class MeController {
     private readonly limiter: RateLimiter,
     private readonly audit: AuditService,
     private readonly consents: ConsentService,
+    private readonly sessions: SessionService,
+    private readonly account: AccountService,
   ) {}
 
   @Get()
@@ -314,48 +320,16 @@ export class MeController {
     });
   }
 
+  /** Provider sessions ("Active sessions & devices"); `current` is the one making the call. */
   @Get('sessions')
-  async sessions(@Req() req: Request) {
-    const rows = await this.prisma.oidcPayload.findMany({
-      where: { type: 'Session', accountId: userId(req), expiresAt: { gt: new Date() } },
-    });
-    const clientIds = [
-      ...new Set(
-        rows.flatMap((r) => Object.keys((r.payload as SessionPayload).authorizations ?? {})),
-      ),
-    ];
-    const apps = await this.prisma.application.findMany({
-      where: { clientId: { in: clientIds } },
-      select: { clientId: true, name: true },
-    });
-    const names = new Map(apps.map((a) => [a.clientId, a.name]));
-    return rows.map((r) => {
-      const payload = r.payload as SessionPayload;
-      return {
-        id: r.id,
-        signedInAt: payload.loginTs ? new Date(payload.loginTs * 1000) : null,
-        expiresAt: r.expiresAt,
-        applications: Object.keys(payload.authorizations ?? {}).map(
-          (c) => names.get(c) ?? 'Deleted application',
-        ),
-      };
-    });
+  sessionList(@Req() req: Request) {
+    return this.sessions.list(userId(req), req.auth!.sessionUid);
   }
 
   @Delete('sessions/:id')
   @HttpCode(204)
   async revokeSession(@Req() req: Request, @Param('id') id: string) {
-    const row = await this.prisma.oidcPayload.findUnique({
-      where: { id_type: { id, type: 'Session' } },
-    });
-    if (!row || row.accountId !== userId(req)) throw AppError.notFound('Session');
-    const grantIds = Object.values((row.payload as SessionPayload).authorizations ?? {})
-      .map((a) => a.grantId)
-      .filter((g): g is string => Boolean(g));
-    await this.prisma.$transaction([
-      this.prisma.oidcPayload.deleteMany({ where: { grantId: { in: grantIds } } }),
-      this.prisma.oidcPayload.delete({ where: { id_type: { id, type: 'Session' } } }),
-    ]);
+    if (!(await this.sessions.revoke(userId(req), id))) throw AppError.notFound('Session');
     // Portal tokens do not name their session: end all but the one making this change.
     await this.revocation.revokeAll(userId(req), tokenId(req));
     await this.audit.record({
@@ -364,6 +338,87 @@ export class MeController {
       actorUserId: userId(req),
       targetType: 'session',
       targetId: id,
+      meta: requestMeta(req),
+    });
+  }
+
+  /** "Sign out everywhere else": every session but this one, after a passkey check. */
+  @Post('sessions/sign-out-others')
+  @HttpCode(200)
+  async signOutOthers(@Req() req: Request) {
+    await this.stepUp.require(userId(req), tokenId(req));
+    const records = await this.sessions.revokeOthers(userId(req), req.auth!.sessionUid);
+    await this.revocation.revokeAll(userId(req), tokenId(req));
+    await this.audit.record({
+      action: 'session.revoked_all',
+      outcome: 'SUCCESS',
+      actorUserId: userId(req),
+      metadata: { reason: 'sign_out_others', records },
+      meta: requestMeta(req),
+    });
+    await this.users.notifySecurityEvent(
+      userId(req),
+      'You signed out of Authora on every other device.',
+    );
+    return { revoked: records };
+  }
+
+  /** "Download my data": everything Authora stores about the account, as JSON. */
+  @Get('export')
+  async exportData(@Req() req: Request, @Res() res: Response) {
+    await this.limiter.consume({
+      name: 'export:me',
+      key: userId(req),
+      max: 5,
+      windowSeconds: 3600,
+    });
+    const head = await this.account.exportHead(userId(req));
+    await this.audit.record({
+      action: 'user.data_exported',
+      outcome: 'SUCCESS',
+      actorUserId: userId(req),
+      meta: requestMeta(req),
+    });
+    await streamJson(
+      res,
+      `authora-account-${day()}.json`,
+      head,
+      'activity',
+      this.account.activity(userId(req)),
+    );
+  }
+
+  /**
+   * Deletes the global Authora identity (ADR 0010), after a passkey check and the typed
+   * confirmation. Refused while the user is the last owner of an organization.
+   */
+  @Delete()
+  @HttpCode(204)
+  async deleteAccount(@Req() req: Request, @Body() body: unknown) {
+    parse(deleteAccountSchema, body ?? {});
+    await this.stepUp.require(userId(req), tokenId(req));
+    let summary: { organizations: number; memberships: number };
+    try {
+      summary = await this.account.deleteAccount(userId(req));
+    } catch (err) {
+      if (err instanceof AppError && err.code === ErrorCodes.LAST_OWNER) {
+        await this.audit.record({
+          action: 'user.deleted',
+          outcome: 'DENIED',
+          actorUserId: userId(req),
+          metadata: { reason: 'last_owner' },
+          meta: requestMeta(req),
+        });
+      }
+      throw err;
+    }
+    await this.audit.record({
+      action: 'user.deleted',
+      outcome: 'SUCCESS',
+      actorUserId: userId(req),
+      targetType: 'user',
+      targetId: userId(req),
+      metadata: summary,
       meta: requestMeta(req),
     });
   }
@@ -377,6 +432,9 @@ export class OrganizationsController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly orgs: OrganizationService,
+    private readonly stepUp: StepUpService,
+    private readonly limiter: RateLimiter,
   ) {}
 
   @Post()
@@ -412,16 +470,74 @@ export class OrganizationsController {
     };
   }
 
-  @Get(':orgId/users')
-  @UseGuards(OrgMemberGuard)
-  async users(@Req() req: Request) {
-    const rows = await this.prisma.organizationUser.findMany({
-      where: { organizationId: orgId(req) },
-      orderBy: { lastSeenAt: 'desc' },
-      take: 200,
-      select: { subject: true, firstSeenAt: true, lastSeenAt: true },
+  @Patch(':orgId')
+  @UseGuards(OrgMemberGuard, RolesGuard)
+  @RequireRole('ADMIN')
+  async rename(@Req() req: Request, @Body() body: unknown) {
+    const { name } = parse(renameOrganizationSchema, body);
+    const org = await this.orgs.rename(orgId(req), name);
+    await this.audit.record({
+      action: 'organization.renamed',
+      outcome: 'SUCCESS',
+      organizationId: org.id,
+      actorUserId: userId(req),
+      metadata: { name },
+      meta: requestMeta(req),
     });
-    return rows;
+    return { id: org.id, name: org.name, slug: org.slug, createdAt: org.createdAt };
+  }
+
+  /**
+   * Owners only, after a passkey check and typing the organization's name (ADR 0010).
+   * Deletes its apps, APIs, domains, invitations and memberships and revokes every grant and
+   * token issued to its apps. Users' global identities are not affected.
+   */
+  @Delete(':orgId')
+  @UseGuards(OrgMemberGuard, RolesGuard)
+  @RequireRole('OWNER')
+  @HttpCode(204)
+  async remove(@Req() req: Request, @Body() body: unknown) {
+    const { confirmName } = parse(deleteOrganizationSchema, body ?? {});
+    await this.stepUp.require(userId(req), tokenId(req));
+    const result = await this.orgs.remove(orgId(req), confirmName);
+    await this.audit.record({
+      action: 'organization.deleted',
+      outcome: 'SUCCESS',
+      organizationId: orgId(req),
+      actorUserId: userId(req),
+      targetType: 'organization',
+      targetId: orgId(req),
+      metadata: result,
+      meta: requestMeta(req),
+    });
+  }
+
+  /** Applications, members, domains, users and the full audit log, streamed as JSON. */
+  @Get(':orgId/export')
+  @UseGuards(OrgMemberGuard, RolesGuard)
+  @RequireRole('ADMIN')
+  async export(@Req() req: Request, @Res() res: Response) {
+    await this.limiter.consume({
+      name: 'export:org',
+      key: orgId(req),
+      max: 10,
+      windowSeconds: 3600,
+    });
+    const head = await this.orgs.exportHead(orgId(req));
+    await this.audit.record({
+      action: 'organization.exported',
+      outcome: 'SUCCESS',
+      organizationId: orgId(req),
+      actorUserId: userId(req),
+      meta: requestMeta(req),
+    });
+    await streamJson(
+      res,
+      `authora-${head.organization.slug}-${day()}.json`,
+      head,
+      'auditEvents',
+      this.orgs.auditEvents(orgId(req)),
+    );
   }
 
   /** End-user IP addresses are personal data: only admins and owners see them. */

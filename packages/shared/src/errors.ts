@@ -20,6 +20,8 @@ export const ErrorCodes = {
   STEP_UP_REQUIRED: 'step_up_required',
   RECOVERY_CODE_INVALID: 'recovery_code_invalid',
   DOMAIN_VERIFICATION_FAILED: 'domain_verification_failed',
+  ACCESS_BLOCKED: 'access_blocked',
+  LAST_OWNER: 'last_owner',
   INTERNAL: 'internal_error',
 } as const;
 

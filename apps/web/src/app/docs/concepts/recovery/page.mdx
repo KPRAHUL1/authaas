@@ -84,3 +84,12 @@ Nothing changes: a recovered user signs in to your app with the same `sub`. Afte
 your refresh tokens for that user stop working (`invalid_grant`); send the user through sign-in
 again. If you show security information to users, link them to their Authora account to review
 passkeys, recovery methods and sessions.
+
+## Signing out everywhere else, and deleting an account
+
+The same sign-out is available without a recovery: **Sign out everywhere else** on the account
+page ends every other Authora session with its grants and refresh tokens, after a passkey check,
+and keeps the current browser signed in. **Delete my Authora account** (passkey check and typing
+`DELETE`) removes the passkeys, recovery methods and codes, connected apps, sessions and
+memberships, and emails every verified address. It is refused while the user is the only Owner of
+an organization.

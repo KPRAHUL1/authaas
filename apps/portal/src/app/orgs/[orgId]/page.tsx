@@ -8,7 +8,7 @@ import {
   type Application,
   type Invitation,
   type Member,
-  type OrgUser,
+  type OrgUserPage,
 } from '@/lib/api';
 import { TYPE_LABELS } from '@/lib/snippets';
 import { ui } from '@/lib/ui';
@@ -25,10 +25,10 @@ interface Step {
 export default async function OrganizationPage({ params }: { params: Promise<{ orgId: string }> }) {
   const { orgId } = await params;
   const base = `/orgs/${orgId}`;
-  const [org, apps, users, members] = await Promise.all([
+  const [org, apps, { users, nextOffset }, members] = await Promise.all([
     getOrg(orgId),
     api<Application[]>(`/v1/organizations/${orgId}/applications`),
-    api<OrgUser[]>(`/v1/organizations/${orgId}/users`),
+    api<OrgUserPage>(`/v1/organizations/${orgId}/users?limit=100`),
     api<Member[]>(`/v1/organizations/${orgId}/members`),
   ]);
   const canManage = org.role !== 'MEMBER';
@@ -167,7 +167,7 @@ export default async function OrganizationPage({ params }: { params: Promise<{ o
       <div className="grid gap-4 sm:grid-cols-2">
         <Link className={ui.choice} href={`${base}/users`}>
           <span className="font-display text-2xl font-semibold">
-            {users.length >= 200 ? '200+' : users.length}
+            {nextOffset !== null ? '100+' : users.length}
           </span>
           <span className={ui.muted}>
             {users.length === 1 ? 'user has' : 'users have'} signed in to your apps

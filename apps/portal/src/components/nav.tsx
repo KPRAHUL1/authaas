@@ -68,6 +68,7 @@ export function SideNav({ orgId }: { orgId: string }) {
     { label: 'Users', href: `${base}/users` },
     { label: 'Team', href: `${base}/members` },
     { label: 'Audit log', href: `${base}/audit` },
+    { label: 'Settings', href: `${base}/settings` },
   ];
   return (
     <nav

@@ -1,10 +1,12 @@
 import {
+  deleteAccount,
   generateRecoveryCodes,
   removeContact,
   renamePasskey,
   revokeConsent,
   revokePasskey,
   revokeSession,
+  signOutOtherSessions,
   startContact,
   startStepUp,
   verifyContact,
@@ -15,6 +17,7 @@ import {
   RecoveryCodesButton,
   RenamePasskeyForm,
 } from '@/components/forms';
+import { SignOutOthersButton, TypedConfirmForm } from '@/components/settings-forms';
 import {
   api,
   type ConnectedApp,
@@ -28,12 +31,38 @@ import { ui } from '@/lib/ui';
 
 const when = (d: string | null) => (d ? new Date(d).toLocaleString() : '—');
 
+/** A short, readable name for a browser from its user agent. */
+function device(userAgent: string | null) {
+  if (!userAgent) return 'Unknown device';
+  const browser = /Edg\//.test(userAgent)
+    ? 'Edge'
+    : /Firefox\//.test(userAgent)
+      ? 'Firefox'
+      : /Chrome\//.test(userAgent)
+        ? 'Chrome'
+        : /Safari\//.test(userAgent)
+          ? 'Safari'
+          : null;
+  const os = /iPhone|iPad/.test(userAgent)
+    ? 'iOS'
+    : /Android/.test(userAgent)
+      ? 'Android'
+      : /Mac OS X/.test(userAgent)
+        ? 'macOS'
+        : /Windows/.test(userAgent)
+          ? 'Windows'
+          : /Linux/.test(userAgent)
+            ? 'Linux'
+            : null;
+  return browser && os ? `${browser} on ${os}` : userAgent.slice(0, 60);
+}
+
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ step_up?: string }>;
+  searchParams: Promise<{ step_up?: string; export?: string }>;
 }) {
-  const { step_up } = await searchParams;
+  const { step_up, export: exported } = await searchParams;
   const [passkeys, contacts, sessions, connected, stepUp, codes] = await Promise.all([
     api<Passkey[]>('/v1/me/passkeys'),
     api<Contact[]>('/v1/me/contacts'),
@@ -63,7 +92,8 @@ export default async function AccountPage({
       ) : (
         <form action={startStepUp.bind(null, 'verify', '/account')} className={ui.cardInline}>
           <p className={ui.p}>
-            Removing passkeys and changing recovery methods needs a fresh check with your passkey.
+            Removing passkeys, changing recovery methods, signing out everywhere else and deleting
+            your account need a fresh check with your passkey.
           </p>
           <button className={ui.secondary} type="submit">
             Confirm it’s you
@@ -195,33 +225,88 @@ export default async function AccountPage({
       </section>
 
       <section className={ui.cardStack}>
-        <h2 className={ui.h2}>Sessions</h2>
+        <h2 className={ui.h2}>Active sessions &amp; devices</h2>
+        <p className={ui.muted}>
+          Browsers signed in to Authora. Signing one out also ends its sign-ins to apps.
+        </p>
         <table className={ui.table}>
           <thead>
             <tr>
-              <th className={ui.th}>Signed in</th>
+              <th className={ui.th}>Device</th>
+              <th className={ui.th}>IP address</th>
+              <th className={ui.th}>Last active</th>
               <th className={ui.th}>Applications</th>
-              <th className={ui.th}>Expires</th>
               <th className={ui.th} />
             </tr>
           </thead>
           <tbody>
             {sessions.map((s) => (
               <tr key={s.id}>
-                <td className={ui.td}>{when(s.signedInAt)}</td>
+                <td className={ui.td}>
+                  {device(s.userAgent)}{' '}
+                  {s.current && <span className={ui.badge}>this browser</span>}
+                  <br />
+                  <span className={ui.help}>Signed in {when(s.signedInAt)}</span>
+                </td>
+                <td className={ui.td}>{s.ip ?? '—'}</td>
+                <td className={ui.td}>{when(s.lastActiveAt)}</td>
                 <td className={ui.td}>{s.applications.join(', ') || '—'}</td>
-                <td className={ui.td}>{when(s.expiresAt)}</td>
                 <td className={ui.td}>
                   <ConfirmButton
                     action={revokeSession.bind(null, s.id)}
-                    label="Revoke"
-                    confirm="Sign this session out everywhere?"
+                    label="Sign out"
+                    confirm={
+                      s.current
+                        ? 'Sign out this browser? You will need to sign in again.'
+                        : 'Sign out this session? It will need to sign in again.'
+                    }
                   />
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        {sessions.length > 1 && <SignOutOthersButton action={signOutOtherSessions} />}
+        <p className={ui.help}>
+          Signing out everywhere else needs a fresh check with your passkey.
+        </p>
+      </section>
+
+      <section className={ui.cardStack}>
+        <h2 className={ui.h2}>Download my data</h2>
+        <p className={ui.p}>
+          Everything Authora stores about your account, as one JSON file: passkeys (without keys),
+          recovery methods, organizations and the identifier each knows you by, connected apps,
+          sessions and your account activity.
+        </p>
+        <a className={ui.secondary} href="/account/export" download>
+          Download my data
+        </a>
+        {exported === 'failed' && (
+          <p className={ui.error} role="alert">
+            The download could not be created. You can download your data up to 5 times an hour.
+          </p>
+        )}
+      </section>
+
+      <section className={`${ui.cardStack} border-red-200`}>
+        <h2 className={ui.h2}>Delete my Authora account</h2>
+        <p className={ui.p}>
+          Deletes your passkeys, recovery methods and codes, connected apps, sessions and
+          memberships, and signs you out of every app. Apps you used can no longer sign you in with
+          this account. This cannot be undone. If you are the only owner of an organization, make
+          someone else an owner or delete the organization first.
+        </p>
+        <TypedConfirmForm
+          action={deleteAccount}
+          expected="DELETE"
+          field="confirm"
+          label="Type DELETE to confirm"
+          button="Delete my account"
+        />
+        <p className={ui.help}>
+          Needs a fresh check with your passkey. Your verified email addresses get a confirmation.
+        </p>
       </section>
     </>
   );
