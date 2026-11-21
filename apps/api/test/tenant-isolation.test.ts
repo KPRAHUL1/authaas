@@ -9,6 +9,7 @@ describe('tenant isolation', () => {
   let orgA: string;
   let orgM: string;
   let appA: string;
+  let domainA: string;
 
   beforeAll(async () => {
     t = await createTestApp();
@@ -18,6 +19,7 @@ describe('tenant isolation', () => {
     orgA = (await t.org(a.id, 'Alpha')).id;
     orgM = (await t.org(m.id, 'Mallory')).id;
     appA = (await t.webApp(orgA, 'alpha-web', 'alpha-secret', 'https://alpha.example/cb')).id;
+    domainA = (await t.verifiedDomain(orgA, 'alpha.example')).id;
     alice = await t.token(a.id);
     mallory = await t.token(m.id);
   });
@@ -34,6 +36,10 @@ describe('tenant isolation', () => {
       ['patch', `/v1/organizations/${org}/applications/${app}`],
       ['post', `/v1/organizations/${org}/applications/${app}/rotate-secret`],
       ['delete', `/v1/organizations/${org}/applications/${app}`],
+      ['get', `/v1/organizations/${org}/domains`],
+      ['post', `/v1/organizations/${org}/domains`],
+      ['post', `/v1/organizations/${org}/domains/${app}/verify`],
+      ['delete', `/v1/organizations/${org}/domains/${app}`],
     ] as const;
 
   it('the owner can read their organization', async () => {
@@ -45,7 +51,9 @@ describe('tenant isolation', () => {
   });
 
   it.each(routes('ORG', 'APP'))('a non-member gets 404 for %s %s', async (method, template) => {
-    const path = template.replace('ORG', orgA).replace('APP', appA);
+    const path = template
+      .replace('ORG', orgA)
+      .replace('APP', template.includes('/domains/') ? domainA : appA);
     const http = t.http();
     const res = await http[method](path)
       .auth(mallory, { type: 'bearer' })
@@ -60,7 +68,9 @@ describe('tenant isolation', () => {
 
   it("another tenant's application cannot be reached through your own organization", async () => {
     for (const [method, template] of routes('ORG', 'APP').filter(([, p]) => p.includes('APP'))) {
-      const path = template.replace('ORG', orgM).replace('APP', appA);
+      const path = template
+        .replace('ORG', orgM)
+        .replace('APP', template.includes('/domains/') ? domainA : appA);
       const http = t.http();
       const res = await http[method](path)
         .auth(mallory, { type: 'bearer' })
@@ -73,6 +83,7 @@ describe('tenant isolation', () => {
     const app = await t.prisma.application.findUniqueOrThrow({ where: { id: appA } });
     expect(app.name).toBe('alpha-web');
     expect(await t.prisma.application.count({ where: { organizationId: orgA } })).toBe(1);
+    expect(await t.prisma.organizationDomain.count({ where: { organizationId: orgA } })).toBe(1);
   });
 
   it("a user cannot revoke another user's passkey or session", async () => {

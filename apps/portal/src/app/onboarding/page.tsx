@@ -5,7 +5,7 @@ import { createOrganization, registerApi, registerApplication } from '@/app/acti
 import { ApiDetails } from '@/components/api-details';
 import { AppCreated, OrgNameForm, RegisterApiForm, RegisterAppForm } from '@/components/onboarding';
 import { ReadOnlyNote } from '@/components/page';
-import { api, getOrg, type Application, type Organization } from '@/lib/api';
+import { api, getOrg, type Application, type Domain, type Organization } from '@/lib/api';
 import { env } from '@/lib/env';
 import { sessionStore } from '@/lib/session';
 import { TYPE_LABELS, type AppType, type ClientType } from '@/lib/snippets';
@@ -183,6 +183,7 @@ export default async function OnboardingPage({
   }
 
   if (step === 'app' && type === 'API') {
+    const domains = await api<Domain[]>(`/v1/organizations/${orgId}/domains`);
     return (
       <div className="mx-auto max-w-3xl">
         <Progress current={2} />
@@ -190,7 +191,13 @@ export default async function OnboardingPage({
           Name it and choose its identifier. Your apps then ask for access tokens for it, and the
           API checks them itself, without calling Authora.
         </StepHeading>
-        <RegisterApiForm action={registerApi.bind(null, orgId)} docsUrl={env.docsUrl} />
+        <RegisterApiForm
+          action={registerApi.bind(null, orgId)}
+          docsUrl={env.docsUrl}
+          orgId={orgId}
+          slug={org.slug}
+          verifiedDomains={domains.filter((d) => d.verifiedAt).map((d) => d.domain)}
+        />
         <p className="flex flex-wrap gap-4">
           <Link className={ui.a} href={q('type')}>
             ← Choose a different type

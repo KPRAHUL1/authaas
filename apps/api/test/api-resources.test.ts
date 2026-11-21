@@ -17,6 +17,7 @@ describe('API resources', () => {
   let device: ReturnType<typeof softAuthenticator>;
   let userId: string;
   let orgId: string;
+  let orgSlug: string;
   let otherOrgId: string;
   let token: string;
 
@@ -43,8 +44,10 @@ describe('API resources', () => {
     await t.prisma.verifiedContact.create({
       data: { userId, type: 'EMAIL', value: 'rita@example.com', verifiedAt: new Date() },
     });
-    orgId = (await t.org(userId, 'Acme')).id;
+    ({ id: orgId, slug: orgSlug } = await t.org(userId, 'Acme'));
     otherOrgId = (await t.org(userId, 'Other')).id;
+    // https identifiers need a verified domain (ADR 0009; see domains.test.ts).
+    await t.verifiedDomain(orgId, 'acme.example');
     await t.webApp(orgId, 'acme-web', 'acme-secret', REDIRECT);
     await t.webApp(otherOrgId, 'other-web', 'other-secret', OTHER_REDIRECT);
     token = await t.token(userId);
@@ -100,10 +103,13 @@ describe('API resources', () => {
     });
 
     it('keeps identifiers unique across organizations and reserves the platform namespace', async () => {
-      await createApi({ identifier: API }).expect(201);
-      const taken = await createApi({ identifier: API }, otherOrgId);
+      // Domains and URN namespaces belong to one organization; development loopback does not.
+      await createApi({ identifier: 'http://localhost:4000' }).expect(201);
+      const taken = await createApi({ identifier: 'http://localhost:4000' }, otherOrgId);
       expect(taken.status).toBe(409);
       expect(taken.body.error.code).toBe('conflict');
+      await createApi({ identifier: API }).expect(201);
+      expect((await createApi({ identifier: API })).status).toBe(409);
 
       for (const identifier of [
         'urn:authaas:management',
@@ -116,13 +122,12 @@ describe('API resources', () => {
         const res = await createApi({ identifier });
         expect(res.status, identifier).toBe(400);
       }
-      await createApi({ identifier: 'http://localhost:4000' }).expect(201);
       const prod = await createApi({
         identifier: 'http://localhost:4001',
         environment: 'PRODUCTION',
       });
       expect(prod.status).toBe(400);
-      await createApi({ identifier: 'urn:acme:orders' }).expect(201);
+      await createApi({ identifier: `urn:${orgSlug}:orders` }).expect(201);
     });
 
     it('an API has no redirect URIs to change', async () => {

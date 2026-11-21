@@ -75,6 +75,15 @@ export interface Application {
   allowedOrigins: string[];
   createdAt: string;
 }
+/** A domain the organization claims for its API identifiers (ADR 0009). */
+export interface Domain {
+  id: string;
+  domain: string;
+  verifiedAt: string | null;
+  createdAt: string;
+  /** The TXT record that proves control of the domain. */
+  record: { type: 'TXT'; name: string; value: string };
+}
 /** What "Try sign-in" learned: the claims the app would receive. No tokens. */
 export interface TrySignInResult {
   claims: Record<string, unknown>;

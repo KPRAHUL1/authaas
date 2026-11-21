@@ -34,7 +34,10 @@ const clientApplicationSchema = z.object({
 /**
  * API identifier (RFC 8707 resource indicator, the access tokens' `aud`): an absolute https
  * URI or a URN, compared exactly. No fragment, query or wildcard. The API also allows
- * http://localhost in development and reserves the platform's own identifiers.
+ * http://localhost in development, reserves the platform's own identifiers and checks
+ * ownership (ADR 0009): an https host must be a verified domain of the organization or under
+ * one, a URN must start with `urn:<organization slug>:`. The URN namespace may be 63
+ * characters, not RFC 8141's 32, because organization slugs can be longer.
  */
 export const apiIdentifierSchema = z
   .string()
@@ -42,7 +45,7 @@ export const apiIdentifierSchema = z
   .max(255)
   .refine((v) => {
     if (/[#?*]/.test(v)) return false;
-    if (/^urn:[a-z0-9][a-z0-9-]{0,31}:[!-~]+$/i.test(v)) return true;
+    if (/^urn:[a-z0-9][a-z0-9-]{0,62}:[!-~]+$/i.test(v)) return true;
     if (!/^https?:\/\/[!-~]+$/i.test(v)) return false;
     let url: URL;
     try {
@@ -81,6 +84,22 @@ export const updateApplicationSchema = z.object({
   allowedOrigins: z.array(origin).max(20).optional(),
 });
 export type UpdateApplicationInput = z.infer<typeof updateApplicationSchema>;
+
+/**
+ * A DNS name an organization proves it controls (ADR 0009): lower-cased ASCII (punycode for
+ * international names), at least two labels, no scheme, port, path or trailing dot.
+ */
+export const domainNameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(253)
+  .regex(
+    /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/,
+    'must be a domain name such as example.com, without https:// or a path',
+  );
+
+export const addDomainSchema = z.object({ domain: domainNameSchema });
 
 export const contactTypeSchema = z.enum(['EMAIL', 'PHONE']);
 

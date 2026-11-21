@@ -205,10 +205,37 @@ export function RegisterAppForm({
   );
 }
 
+/** The https host of an identifier when no verified domain covers it (ADR 0009). */
+function unverifiedHost(identifier: string | undefined, verified: string[]) {
+  let host: string;
+  try {
+    const url = new URL(identifier ?? '');
+    if (url.protocol !== 'https:') return undefined;
+    host = url.hostname.replace(/\.$/, '');
+  } catch {
+    return undefined;
+  }
+  return verified.some((d) => host === d || host.endsWith(`.${d}`)) ? undefined : host;
+}
+
 /** Step 3 for an API: a name and its identifier. The action continues to the done step. */
-export function RegisterApiForm({ action, docsUrl }: { action: FormAction; docsUrl: string }) {
+export function RegisterApiForm({
+  action,
+  docsUrl,
+  orgId,
+  slug,
+  verifiedDomains,
+}: {
+  action: FormAction;
+  docsUrl: string;
+  orgId: string;
+  slug: string;
+  verifiedDomains: string[];
+}) {
   const [state, formAction, pending] = useActionState(action, {});
   const [nameError, idError] = [state.fieldErrors?.name, state.fieldErrors?.identifier];
+  const host = idError ? unverifiedHost(state.values?.identifier, verifiedDomains) : undefined;
+  const domainsHref = `/orgs/${orgId}/domains`;
   return (
     <form action={formAction} className={ui.cardStack} noValidate>
       <Field id="api-name" label="API name" help="For you and your team." error={nameError}>
@@ -232,8 +259,18 @@ export function RegisterApiForm({ action, docsUrl }: { action: FormAction; docsU
         help={
           <>
             The audience (<code>aud</code>) of its access tokens, usually your API’s URL. It is a
-            name, compared exactly, unique across Authora and cannot be changed later. http works
-            only for localhost in development.{' '}
+            name, compared exactly, unique across Authora and cannot be changed later. So that
+            nobody can take your API’s name, an https URL must be on a domain this organization has
+            verified under{' '}
+            <Link className={ui.a} href={domainsHref}>
+              Domains
+            </Link>{' '}
+            (
+            {verifiedDomains.length
+              ? `verified: ${verifiedDomains.join(', ')}`
+              : 'none verified yet'}
+            ), and a URN must start with <code id="urn-prefix">urn:{slug}:</code>. http works only
+            for localhost in development.{' '}
             <a className={ui.a} href={`${docsUrl}/guides/protect-api/`}>
               About API identifiers
             </a>
@@ -253,6 +290,15 @@ export function RegisterApiForm({ action, docsUrl }: { action: FormAction; docsU
           aria-describedby={describedBy('api-identifier', true, idError)}
         />
       </Field>
+      {host && (
+        <p className={ui.notice}>
+          {host} isn’t on a verified domain of this organization.{' '}
+          <Link className={ui.a} href={domainsHref}>
+            Verify it under Domains
+          </Link>
+          , or use a URN such as <code>urn:{slug}:orders</code>.
+        </p>
+      )}
       <Field id="api-environment" label="Environment">
         <select
           id="api-environment"

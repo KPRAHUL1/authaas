@@ -53,4 +53,19 @@ when contacting support.
 | `consent_required`            | 400  | Consent must be approved on the consent screen                |
 | `step_up_required`            | 403  | Confirm with a passkey (last 5 minutes) before this change    |
 | `recovery_code_invalid`       | 400  | Wrong recovery code, or the code was already used             |
+| `domain_verification_failed`  | 400  | TXT record missing or different, or the DNS lookup failed     |
 | `internal_error`              | 500  | Unexpected error; retry, and contact support with `requestId` |
+
+### Registering APIs and domains
+
+Registering an API answers `validation_failed` with a message naming the rule its identifier
+broke, for example:
+
+- `Verify api.example.com or example.com under Domains before using it in an API identifier.`:
+  an `https` identifier needs a [verified domain](/docs/guides/protect-api/#verify-your-domain).
+- `urn:example:orders: a URN identifier must start with urn:acme-x1y2: (your organization's namespace)`.
+- `... is already registered`: `conflict` (409); identifiers are unique across Authora.
+
+Verifying a domain answers `domain_verification_failed` when the TXT record is missing, has a
+different value, or the DNS lookup timed out, and `conflict` (409) when another organization
+already holds the domain verified.

@@ -1,6 +1,7 @@
 'use server';
 
 import {
+  addDomainSchema,
   createApplicationSchema,
   createOrganizationSchema,
   ErrorCodes,
@@ -31,7 +32,7 @@ export interface ActionState {
   values?: Record<string, string>;
 }
 
-export type FieldErrors = Partial<Record<'name' | 'redirectUri' | 'identifier', string>>;
+export type FieldErrors = Partial<Record<'name' | 'redirectUri' | 'identifier' | 'domain', string>>;
 
 const lines = (v: FormDataEntryValue | null) =>
   String(v ?? '')
@@ -164,7 +165,8 @@ export async function registerApi(
       body: parsed.data,
     }));
   } catch (err) {
-    // Beyond the schema, the API checks reserved, http and already-registered identifiers.
+    // Beyond the schema, the API checks reserved, http, unverified-domain, other-namespace and
+    // already-registered identifiers.
     if (
       err instanceof ApiError &&
       (err.code === ErrorCodes.VALIDATION_FAILED || err.code === ErrorCodes.CONFLICT)
@@ -174,6 +176,57 @@ export async function registerApi(
   }
   revalidatePath(`/orgs/${orgId}`, 'layout');
   redirect(`/onboarding?org=${orgId}&step=done&app=${id}`);
+}
+
+// ─── Domains (ADR 0009) ──────────────────────────────────────────────────────
+
+/** Adding a domain needs step-up; the API answers with the TXT record to publish. */
+export async function addDomain(
+  orgId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const values = { domain: String(formData.get('domain') ?? '').trim() };
+  const parsed = addDomainSchema.safeParse(values);
+  if (!parsed.success)
+    return {
+      values,
+      fieldErrors: {
+        domain: 'Enter a domain name such as example.com, without https:// or a path.',
+      },
+    };
+  try {
+    await api(`/v1/organizations/${orgId}/domains`, { method: 'POST', body: parsed.data });
+  } catch (err) {
+    if (
+      err instanceof ApiError &&
+      (err.code === ErrorCodes.VALIDATION_FAILED || err.code === ErrorCodes.CONFLICT)
+    )
+      return { values, fieldErrors: { domain: err.message } };
+    return { ...failure(err), values };
+  }
+  revalidatePath(`/orgs/${orgId}/domains`);
+  return { ok: true };
+}
+
+export async function verifyDomain(orgId: string, id: string): Promise<ActionState> {
+  try {
+    await api(`/v1/organizations/${orgId}/domains/${id}/verify`, { method: 'POST' });
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath(`/orgs/${orgId}/domains`);
+  return { ok: true };
+}
+
+export async function removeDomain(orgId: string, id: string): Promise<ActionState> {
+  try {
+    await api(`/v1/organizations/${orgId}/domains/${id}`, { method: 'DELETE' });
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath(`/orgs/${orgId}/domains`);
+  return { ok: true };
 }
 
 /** Hides the setup checklist on an organization's overview, for this browser. */

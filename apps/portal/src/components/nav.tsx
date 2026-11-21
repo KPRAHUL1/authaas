@@ -64,6 +64,7 @@ export function SideNav({ orgId }: { orgId: string }) {
   const items = [
     { label: 'Overview', href: base, exact: true },
     { label: 'Applications', href: `${base}/apps` },
+    { label: 'Domains', href: `${base}/domains` },
     { label: 'Users', href: `${base}/users` },
     { label: 'Team', href: `${base}/members` },
     { label: 'Audit log', href: `${base}/audit` },

@@ -29,13 +29,38 @@ Authora.
 The identifier is the token's audience (`aud`). It is a name, compared exactly as typed, and
 cannot be changed later:
 
-- usually your API's URL, such as `https://api.example.com`, or a URN such as
-  `urn:example:orders`;
+- usually your API's URL, such as `https://api.example.com`, on a domain your organization has
+  [verified](#verify-your-domain), or a URN in your organization's namespace,
+  `urn:<organization slug>:...` (the API form shows yours);
 - `https` only; `http` is allowed for `localhost` in development APIs;
 - no query (`?`), fragment (`#`) or wildcard;
 - **unique across Authora**. Every organization shares one issuer, so two APIs with the same
   identifier could accept each other's tokens. If yours is taken, choose another one (for
   example add a path).
+
+### Verify your domain
+
+So that nobody else can register your API's name, an `https` identifier must be on a domain
+your organization has verified, or a subdomain of one: verifying `example.com` covers
+`https://example.com` and `https://api.example.com/v1`.
+
+1. In the portal, open **Domains** and add `example.com` (an owner or admin, after confirming
+   with a passkey).
+2. Add the TXT record it shows at your DNS provider:
+
+   | Type  | Name                             | Value                                 |
+   | ----- | -------------------------------- | ------------------------------------- |
+   | `TXT` | `_authora-challenge.example.com` | `authora-domain-verification=<token>` |
+
+3. Choose **Verify**. Authora looks the record up once; new records can take a while to appear,
+   so try again later if it is not found yet.
+
+A domain is verified by one organization at a time. Several organizations may add the same
+domain; the first to verify it holds it until it removes it.
+
+Removing a domain (which also needs a passkey confirmation) stops new APIs under it. APIs
+already registered keep their identifier and keep working; delete them to free the
+identifier. APIs registered before domain verification was introduced are not affected.
 
 Only apps of the organization that registered the API can get tokens for it; requests from
 other organizations' apps are refused with `invalid_target`.

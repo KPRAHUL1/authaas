@@ -19,6 +19,7 @@ export const ErrorCodes = {
   CONSENT_REQUIRED: 'consent_required',
   STEP_UP_REQUIRED: 'step_up_required',
   RECOVERY_CODE_INVALID: 'recovery_code_invalid',
+  DOMAIN_VERIFICATION_FAILED: 'domain_verification_failed',
   INTERNAL: 'internal_error',
 } as const;
 

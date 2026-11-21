@@ -16,6 +16,7 @@ import { sha256 } from '../src/common/crypto.js';
 import { PrismaService } from '../src/infra/prisma.service.js';
 import { RedisService } from '../src/infra/redis.service.js';
 import { StepUpService } from '../src/modules/identity/index.js';
+import { TXT_LOOKUP, type TxtLookup } from '../src/modules/management/index.js';
 import { SigningKeyService } from '../src/modules/keys/index.js';
 import { NotificationService } from '../src/modules/notifications/index.js';
 
@@ -25,9 +26,18 @@ export interface SentMessage {
   text: string;
 }
 
-/** Full application with the production middleware stack; notifications are captured. */
+/**
+ * Full application with the production middleware stack; notifications are captured and DNS
+ * is never queried: TXT lookups answer from `dns` (records, or an error such as ETIMEOUT).
+ */
 export async function createTestApp() {
   const sent: SentMessage[] = [];
+  const dns = new Map<string, string[] | NodeJS.ErrnoException>();
+  const lookup: TxtLookup = async (name) => {
+    const answer = dns.get(name) ?? Object.assign(new Error('no data'), { code: 'ENODATA' });
+    if (answer instanceof Error) throw answer;
+    return answer;
+  };
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(NotificationService)
     .useValue({
@@ -36,6 +46,8 @@ export async function createTestApp() {
         sent.push({ channel, to, text });
       },
     })
+    .overrideProvider(TXT_LOOKUP)
+    .useValue(lookup)
     .compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>({ bodyParser: false });
   configureApp(app);
@@ -50,14 +62,16 @@ export async function createTestApp() {
     prisma,
     redis,
     sent,
+    dns,
     http: () => request(app.getHttpServer()),
     /** Truncates every table (TRUNCATE bypasses the append-only audit trigger by design). */
     async reset() {
       await prisma.$executeRawUnsafe(`TRUNCATE TABLE users, organizations, applications, oidc_payloads,
         audit_events, memberships, organization_users, passkey_credentials, verified_contacts,
-        user_consents, invitations CASCADE`);
+        user_consents, invitations, organization_domains CASCADE`);
       await redis.flushdb();
       sent.length = 0;
+      dns.clear();
     },
     async user(displayName = 'Test User') {
       return prisma.user.create({ data: { userHandle: randomBytes(32), displayName } });
@@ -68,6 +82,17 @@ export async function createTestApp() {
           name,
           slug: `${name.toLowerCase()}-${randomBytes(3).toString('hex')}`,
           memberships: { create: { userId: ownerId, role: 'OWNER' } },
+        },
+      });
+    },
+    /** A domain the organization has already verified (ADR 0009). */
+    async verifiedDomain(organizationId: string, domain: string) {
+      return prisma.organizationDomain.create({
+        data: {
+          organizationId,
+          domain,
+          token: randomBytes(32).toString('base64url'),
+          verifiedAt: new Date(),
         },
       });
     },

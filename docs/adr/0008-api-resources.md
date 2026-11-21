@@ -38,6 +38,7 @@ got JWT access tokens; customer apps got opaque tokens for UserInfo.
 - Tokens are stateless: deleting an API stops new tokens, but issued ones stay valid until they
   expire. Refresh for a deleted API fails with `invalid_target`.
 - First come, first served: an organization can block an identifier another wants (a squatter
-  gets no tokens the other's API accepts). Domain verification of `https` identifiers would
-  remove this; deleting an API frees its identifier, so APIs should be retired before deletion.
+  gets no tokens the other's API accepts). Superseded by 0009: `https` identifiers now need a
+  verified domain and URNs the organization's namespace. Deleting an API frees its
+  identifier, so APIs should be retired before deletion.
 - Custom permission scopes and client credentials are future work.

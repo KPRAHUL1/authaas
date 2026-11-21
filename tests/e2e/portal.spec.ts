@@ -182,7 +182,9 @@ test('an admin registers an API and runs Try sign-in for a web app', async ({ pa
   // An API: name and identifier; the done step shows how to verify its tokens.
   await page.getByRole('link', { name: /^API/ }).click();
   await page.getByLabel('API name').fill('Orders API');
-  const identifier = `https://api-${Date.now()}.engines.example`;
+  // An https identifier needs a verified domain (DNS); a URN in the organization's namespace
+  // does not. The form shows that namespace.
+  const identifier = `${await page.locator('#urn-prefix').textContent()}orders-${Date.now()}`;
   await page.getByLabel('Identifier').fill(identifier);
   await page.getByRole('button', { name: 'Create API' }).click();
   await expect(page.getByRole('heading', { name: 'Your API is registered' })).toBeVisible();

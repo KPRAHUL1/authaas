@@ -4,6 +4,8 @@ import { IdentityModule } from '../identity/index.js';
 import { KeysModule } from '../keys/index.js';
 import { OidcModule } from '../oidc/index.js';
 import { ApplicationService } from './application.service.js';
+import { DomainsController } from './domain.controllers.js';
+import { DomainService, dnsTxtLookup, TXT_LOOKUP } from './domain.service.js';
 import { AccessTokenGuard, OrgMemberGuard } from './guards.js';
 import { RolesGuard } from './permissions.js';
 import { InvitationsController, TeamController } from './team.controllers.js';
@@ -21,9 +23,21 @@ import {
     MeController,
     OrganizationsController,
     ApplicationsController,
+    DomainsController,
     TeamController,
     InvitationsController,
   ],
-  providers: [ApplicationService, TeamService, AccessTokenGuard, OrgMemberGuard, RolesGuard],
+  providers: [
+    ApplicationService,
+    DomainService,
+    { provide: TXT_LOOKUP, useValue: dnsTxtLookup },
+    TeamService,
+    AccessTokenGuard,
+    OrgMemberGuard,
+    RolesGuard,
+  ],
 })
 export class ManagementModule {}
+
+/** Replaced in tests, which never query real DNS. */
+export { TXT_LOOKUP, type TxtLookup } from './domain.service.js';

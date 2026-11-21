@@ -150,8 +150,30 @@ model Organization {
   applications Application[]
   users        OrganizationUser[]
   invitations  Invitation[]
+  domains      OrganizationDomain[]
 
   @@map("organizations")
+}
+
+/// A DNS name an organization claims for its API identifiers (ADR 0009). Proven by a TXT
+/// record `_authora-challenge.<domain>` = `authora-domain-verification=<token>`. Several
+/// organizations may claim a name; only one can hold it verified.
+model OrganizationDomain {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  /// Lower-cased ASCII (punycode) name, no trailing dot.
+  domain         String
+  /// 256 random bits, base64url. Published in DNS, so not a secret.
+  token          String
+  verifiedAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  // Verified by one organization at a time: a partial unique index on "domain" where
+  // "verifiedAt" is set, created in raw SQL (migration 20261123090000_organization_domains).
+  @@unique([organizationId, domain])
+  @@map("organization_domains")
 }
 
 /// OWNER: everything incl. managing owners. ADMIN: apps, secrets, invitations, members.

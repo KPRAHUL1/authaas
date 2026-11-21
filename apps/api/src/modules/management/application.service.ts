@@ -9,6 +9,7 @@ import { ENV, type Env } from '../../config/env.js';
 import { AppError } from '../../common/errors.js';
 import { randomToken, sha256 } from '../../common/crypto.js';
 import { PrismaService } from '../../infra/prisma.service.js';
+import { DomainService } from './domain.service.js';
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
 
@@ -91,6 +92,7 @@ export class ApplicationService {
   constructor(
     @Inject(ENV) private readonly env: Env,
     private readonly prisma: PrismaService,
+    private readonly domains: DomainService,
   ) {}
 
   get tryCallbackUri() {
@@ -142,6 +144,7 @@ export class ApplicationService {
     input: Extract<CreateApplicationInput, { type: 'API' }>,
   ) {
     validateIdentifier(input.identifier, input.environment, this.env.MANAGEMENT_API_AUDIENCE);
+    await this.assertOwnsIdentifier(organizationId, input.identifier);
     try {
       return await this.prisma.application.create({
         data: {
@@ -165,6 +168,37 @@ export class ApplicationService {
         );
       }
       throw err;
+    }
+  }
+
+  /**
+   * Ownership (ADR 0009), checked at registration only: APIs registered before it, or under a
+   * domain removed since, keep working. A URN must be in the organization's namespace
+   * (`urn:<slug>:`; slugs never change); an https host must be a verified domain or under one.
+   * http (loopback, development only) was already checked by validateIdentifier.
+   */
+  private async assertOwnsIdentifier(organizationId: string, identifier: string) {
+    if (/^urn:/i.test(identifier)) {
+      const { slug } = await this.prisma.organization.findUniqueOrThrow({
+        where: { id: organizationId },
+        select: { slug: true },
+      });
+      if (!identifier.toLowerCase().startsWith(`urn:${slug}:`))
+        throw invalid(
+          `${identifier}: a URN identifier must start with urn:${slug}: (your organization's namespace)`,
+        );
+      return;
+    }
+    const url = new URL(identifier);
+    if (url.protocol !== 'https:') return;
+    const host = url.hostname.replace(/\.$/, '');
+    if (LOOPBACK.has(host))
+      throw invalid(`${identifier}: use http://localhost in a development API`);
+    const verified = await this.domains.verifiedNames(organizationId);
+    if (!verified.some((d) => host === d || host.endsWith(`.${d}`))) {
+      const parent = host.split('.').slice(1).join('.');
+      const which = parent.includes('.') ? `${host} or ${parent}` : host;
+      throw invalid(`Verify ${which} under Domains before using it in an API identifier.`);
     }
   }
 
