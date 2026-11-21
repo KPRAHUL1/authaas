@@ -15,7 +15,7 @@ the token endpoint.
 | `invalid_client`                      | Unknown client or wrong client secret (token endpoint, HTTP 401).                                                                             |
 | `invalid_grant`                       | Code expired, already used, wrong `redirect_uri`, or wrong PKCE verifier; or a refresh token that was revoked or reused. Start a new sign-in. |
 | `invalid_scope`                       | A requested scope is not allowed.                                                                                                             |
-| `login_required` / `consent_required` | `prompt=none` was used but the user must interact. Retry without `prompt=none`.                                                               |
+| `login_required` / `consent_required` | `prompt=none` was used but the user must interact, or your organization blocked them. Retry without `prompt=none`.                            |
 | `slow_down`                           | Too many token requests from one source (HTTP 429). Back off and retry.                                                                       |
 
 ### Errors that cannot go back to your app
@@ -80,6 +80,8 @@ when contacting support. `rate_limited` responses carry a `Retry-After` header a
 | `step_up_required`            | 403  | Confirm with a passkey (last 5 minutes) before this change    |
 | `recovery_code_invalid`       | 400  | Wrong recovery code, or the code was already used             |
 | `domain_verification_failed`  | 400  | TXT record missing or different, or the DNS lookup failed     |
+| `access_blocked`              | 403  | Hosted login: the app's organization blocked this user        |
+| `last_owner`                  | 409  | Account deletion: you are the only owner of an organization   |
 | `internal_error`              | 500  | Unexpected error; retry, and contact support with `requestId` |
 
 ### Registering APIs and domains
@@ -95,3 +97,13 @@ broke, for example:
 Verifying a domain answers `domain_verification_failed` when the TXT record is missing, has a
 different value, or the DNS lookup timed out, and `conflict` (409) when another organization
 already holds the domain verified.
+
+### Blocked users and account deletion
+
+When an organization blocks a user, hosted login tells them that the organization blocked their
+access to its applications and refuses to finish the sign-in with `access_blocked`. Your app sees
+a cancelled sign-in (`access_denied`) if they go back, or `login_required` for `prompt=none`;
+their refresh tokens answer `invalid_grant` and UserInfo `invalid_token`.
+
+Deleting an Authora account answers `last_owner` (409) while the user is the only Owner of an
+organization; `details.organizations` names those organizations.

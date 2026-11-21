@@ -82,10 +82,17 @@ test('developer signs up, creates an organization and registers an application',
   await nav.getByRole('link', { name: 'Audit log' }).click();
   await expect(page.getByText('application.created')).toBeVisible();
 
+  // The owner sees the organization's settings, including export and delete.
+  await nav.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('link', { name: 'Download JSON' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Delete organization' })).toBeDisabled();
+
   await page.locator('#account-menu > summary').click();
   await page.getByRole('link', { name: 'Account', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Passkeys' })).toBeVisible();
   await expect(page.getByText('No recovery method')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Active sessions & devices' })).toBeVisible();
+  await expect(page.getByText('this browser')).toBeVisible();
 });
 
 test('an owner invites a teammate, who joins as a read-only member', async ({ browser }) => {
@@ -202,7 +209,10 @@ test('an admin registers an API and runs Try sign-in for a web app', async ({ pa
   await page.getByRole('button', { name: 'Create application' }).click();
   await page.getByRole('link', { name: 'Open the app’s getting-started page' }).click();
   await expect(page.getByText('turn on Try sign-in under')).toBeVisible();
-  await page.getByRole('link', { name: 'Settings', exact: true }).first().click();
+  await page
+    .getByRole('navigation', { name: 'Application' })
+    .getByRole('link', { name: 'Settings', exact: true })
+    .click();
   await page.getByRole('button', { name: 'Confirm it’s you' }).click();
   await page.getByRole('button', { name: 'Verify with a passkey' }).click();
   await expect(page.getByText(/^Verified until/)).toBeVisible();

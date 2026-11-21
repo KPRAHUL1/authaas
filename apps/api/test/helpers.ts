@@ -68,7 +68,7 @@ export async function createTestApp() {
     async reset() {
       await prisma.$executeRawUnsafe(`TRUNCATE TABLE users, organizations, applications, oidc_payloads,
         audit_events, memberships, organization_users, passkey_credentials, verified_contacts,
-        user_consents, invitations, organization_domains CASCADE`);
+        user_consents, invitations, organization_domains, session_activity CASCADE`);
       await redis.flushdb();
       sent.length = 0;
       dns.clear();
@@ -113,10 +113,13 @@ export async function createTestApp() {
     /** A management-API access token exactly like the provider issues to the portal. */
     async token(
       sub: string,
-      claims: { aud?: string; scope?: string; exp?: string; key?: JWK } = {},
+      claims: { aud?: string; scope?: string; exp?: string; key?: JWK; sessionUid?: string } = {},
     ) {
       const jwk = claims.key ?? (await keys.loadPrivateJwks())[0]!;
-      return new SignJWT({ scope: claims.scope ?? 'management' })
+      return new SignJWT({
+        scope: claims.scope ?? 'management',
+        ...(claims.sessionUid ? { session_uid: claims.sessionUid } : {}),
+      })
         .setProtectedHeader({ alg: 'RS256', kid: jwk.kid, typ: 'at+jwt' })
         .setIssuer(process.env.OIDC_ISSUER!)
         .setAudience(claims.aud ?? process.env.MANAGEMENT_API_AUDIENCE!)
@@ -241,4 +244,120 @@ export function softAuthenticator() {
       };
     },
   };
+}
+
+// ─── Hosted login, driven in-process ────────────────────────────────────────
+
+export const AUTH_HOST = 'localhost:3001';
+
+/**
+ * A browser (cookie-keeping agent) that signs in to clients through the real hosted-login
+ * flow with `device`, approving consent. Each request carries `userAgent`.
+ */
+export function hostedLogin(
+  t: TestApp,
+  device: ReturnType<typeof softAuthenticator>,
+  userAgent = 'TestBrowser/1.0',
+) {
+  const b = request.agent(t.app.getHttpServer());
+  const path = (url: string) => {
+    const u = new URL(url, `http://${AUTH_HOST}`);
+    return u.pathname + u.search;
+  };
+  const get = (url: string) => b.get(path(url)).set('host', AUTH_HOST).set('user-agent', userAgent);
+  const post = (url: string, body: object = {}) =>
+    b.post(url).set('host', AUTH_HOST).set('user-agent', userAgent).send(body);
+
+  /** Starts an authorization request; returns where the provider sent the browser. */
+  async function authorize(
+    clientId: string,
+    redirectUri: string,
+    extra: Record<string, string> = {},
+  ) {
+    const verifier = randomBytes(32).toString('base64url');
+    const res = await get(
+      `/oidc/auth?${new URLSearchParams({
+        client_id: clientId,
+        response_type: 'code',
+        scope: 'openid email',
+        redirect_uri: redirectUri,
+        state: 'st',
+        nonce: 'n',
+        code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+        code_challenge_method: 'S256',
+        ...extra,
+      })}`,
+    );
+    return { location: res.headers.location as string, verifier };
+  }
+
+  const uidOf = (location: string) =>
+    new URL(location, `http://${AUTH_HOST}`).pathname.split('/').pop()!;
+  const details = (uid: string) =>
+    get(`/interaction/${uid}/api`)
+      .expect(200)
+      .then((r) => r.body);
+
+  /** Signs in with the passkey in an interaction; returns the raw response. */
+  async function passkey(uid: string) {
+    const options = await post(`/interaction/${uid}/api/login/options`);
+    return post(`/interaction/${uid}/api/login/verify`, {
+      credential: device.assert(options.body.challenge),
+    });
+  }
+
+  /** Completes the whole flow (login and consent as needed); returns the client callback. */
+  async function signIn(clientId: string, redirectUri: string, extra: Record<string, string> = {}) {
+    const start = await authorize(clientId, redirectUri, extra);
+    let location = start.location;
+    for (let i = 0; i < 4 && location.includes('/interaction/'); i++) {
+      const uid = uidOf(location);
+      const d = await details(uid);
+      const done =
+        d.prompt === 'login'
+          ? await passkey(uid)
+          : await post(`/interaction/${uid}/api/consent`, { approve: true });
+      if (done.status !== 200) throw new Error(`sign-in failed: ${JSON.stringify(done.body)}`);
+      location = (await get(done.body.redirectTo)).headers.location as string;
+    }
+    return { callback: new URL(location), verifier: start.verifier };
+  }
+
+  return { agent: b, get, authorize, details, passkey, signIn, uidOf };
+}
+
+/** Exchanges a code at the token endpoint for a confidential client. */
+export function exchangeCode(
+  t: TestApp,
+  client: { id: string; secret: string; redirectUri: string },
+  code: string,
+  verifier: string,
+) {
+  return t
+    .http()
+    .post('/oidc/token')
+    .set('host', AUTH_HOST)
+    .auth(client.id, client.secret)
+    .type('form')
+    .send({
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: client.redirectUri,
+      code_verifier: verifier,
+    });
+}
+
+/** Registers a passkey for `userId` that `device` signs in with. */
+export async function enrollPasskey(t: TestApp, userId: string, device = softAuthenticator()) {
+  await t.prisma.passkeyCredential.create({
+    data: {
+      userId,
+      credentialId: device.credentialId,
+      publicKey: new Uint8Array(device.cosePublicKey),
+      deviceType: 'multiDevice',
+      backedUp: true,
+      label: 'Test key',
+    },
+  });
+  return device;
 }

@@ -17,6 +17,33 @@ export const createOrganizationSchema = z.object({
 });
 export type CreateOrganizationInput = z.infer<typeof createOrganizationSchema>;
 
+export const renameOrganizationSchema = createOrganizationSchema;
+
+/** Deleting an organization: its exact current name, typed by the owner as confirmation. */
+export const deleteOrganizationSchema = z.object({ confirmName: z.string().max(100) });
+
+/** Deleting your own Authora account: the word DELETE, typed as confirmation. */
+export const deleteAccountSchema = z.object({ confirm: z.literal('DELETE') });
+
+const optionalDate = z.preprocess((v) => (v === '' ? undefined : v), z.coerce.date().optional());
+
+/**
+ * Searching an organization's users. `q` matches the start of a pairwise subject, or part of
+ * the email address the user allowed this organization's apps to see. Dates filter on first
+ * sign-in (`created*`) and last sign-in (`lastSeen*`).
+ */
+export const orgUserQuerySchema = z.object({
+  q: z.string().trim().max(254).optional(),
+  status: z.enum(['active', 'blocked']).optional(),
+  createdFrom: optionalDate,
+  createdTo: optionalDate,
+  lastSeenFrom: optionalDate,
+  lastSeenTo: optionalDate,
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  offset: z.coerce.number().int().min(0).max(100_000).default(0),
+});
+export type OrgUserQuery = z.infer<typeof orgUserQuerySchema>;
+
 /** Applications that sign users in (OIDC clients). */
 export const clientTypeSchema = z.enum(['WEB', 'SPA', 'NATIVE']);
 export const applicationTypeSchema = z.enum([...clientTypeSchema.options, 'API']);

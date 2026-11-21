@@ -14,7 +14,7 @@ import { redirect } from 'next/navigation';
 import { api, ApiError, getOrg, type Application } from '@/lib/api';
 import { env, tryCallbackUrl } from '@/lib/env';
 import { safeReturnTo } from '@/lib/return-to';
-import { stepUpStore, tryStore } from '@/lib/session';
+import { sessionStore, stepUpStore, tryStore } from '@/lib/session';
 
 export interface ActionState {
   error?: string;
@@ -441,8 +441,90 @@ export async function revokeConsent(clientId: string) {
 }
 
 export async function revokeSession(id: string) {
-  await api(`/v1/me/sessions/${id}`, { method: 'DELETE' });
+  await api(`/v1/me/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
   revalidatePath('/account');
+}
+
+/** Ends every other session of the account (needs step-up); this browser stays signed in. */
+export async function signOutOtherSessions(): Promise<ActionState> {
+  try {
+    await api('/v1/me/sessions/sign-out-others', { method: 'POST' });
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath('/account');
+  return { ok: true };
+}
+
+/**
+ * Deletes the Authora account (step-up and the typed word DELETE). The API refuses while the
+ * user is the last owner of an organization. Afterwards this browser's portal session ends.
+ */
+export async function deleteAccount(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const confirm = String(formData.get('confirm') ?? '');
+  if (confirm !== 'DELETE') return { error: 'Type DELETE to confirm.' };
+  try {
+    await api('/v1/me', { method: 'DELETE', body: { confirm } });
+  } catch (err) {
+    return failure(err);
+  }
+  await sessionStore.clear();
+  redirect('/');
+}
+
+// ─── Organization settings ───────────────────────────────────────────────────
+
+export async function renameOrganization(
+  orgId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const values = { name: String(formData.get('name') ?? '') };
+  const parsed = createOrganizationSchema.safeParse(values);
+  if (!parsed.success)
+    return { values, fieldErrors: { name: 'Enter a name of 2 to 100 characters.' } };
+  try {
+    await api(`/v1/organizations/${orgId}`, { method: 'PATCH', body: parsed.data });
+  } catch (err) {
+    return { ...failure(err), values };
+  }
+  revalidatePath('/', 'layout');
+  return { ok: true };
+}
+
+/** Owners only, with step-up and the organization's name typed exactly. */
+export async function deleteOrganization(
+  orgId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const confirmName = String(formData.get('confirmName') ?? '');
+  try {
+    await api(`/v1/organizations/${orgId}`, { method: 'DELETE', body: { confirmName } });
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath('/', 'layout');
+  redirect('/');
+}
+
+// ─── Organization users (ADR 0010) ───────────────────────────────────────────
+
+/** Revoke, block, unblock or remove one user of the organization (admins, step-up). */
+export async function manageOrgUser(
+  orgId: string,
+  subject: string,
+  action: 'revoke' | 'block' | 'unblock' | 'remove',
+): Promise<ActionState> {
+  const base = `/v1/organizations/${orgId}/users/${encodeURIComponent(subject)}`;
+  try {
+    if (action === 'remove') await api(base, { method: 'DELETE' });
+    else await api(`${base}/${action}`, { method: 'POST' });
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath(`/orgs/${orgId}/users`, 'layout');
+  return { ok: true };
 }
 
 // ─── Team ────────────────────────────────────────────────────────────────────

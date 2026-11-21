@@ -21,6 +21,8 @@ export interface InteractionDetails {
   /** `homeUrl`: the app's origin, for "back to the app" links (web apps only). */
   client: { name: string; organization?: string; homeUrl?: string };
   signedUp: boolean;
+  /** The signed-in user is blocked by this app's organization; signing in again is refused. */
+  blocked?: boolean;
   /** Present when the prompt is consent. `required: false` means the server may skip the screen. */
   consent?: { required: boolean; scopes: { scope: string; description: string }[] };
 }

@@ -28,7 +28,14 @@ describe('tenant isolation', () => {
   const routes = (org: string, app: string) =>
     [
       ['get', `/v1/organizations/${org}`],
+      ['patch', `/v1/organizations/${org}`],
+      ['delete', `/v1/organizations/${org}`],
+      ['get', `/v1/organizations/${org}/export`],
       ['get', `/v1/organizations/${org}/users`],
+      ['get', `/v1/organizations/${org}/users/some-sub`],
+      ['post', `/v1/organizations/${org}/users/some-sub/revoke`],
+      ['post', `/v1/organizations/${org}/users/some-sub/block`],
+      ['delete', `/v1/organizations/${org}/users/some-sub`],
       ['get', `/v1/organizations/${org}/audit-events`],
       ['get', `/v1/organizations/${org}/applications`],
       ['post', `/v1/organizations/${org}/applications`],
@@ -82,6 +89,9 @@ describe('tenant isolation', () => {
   it('nothing was modified by the attempts', async () => {
     const app = await t.prisma.application.findUniqueOrThrow({ where: { id: appA } });
     expect(app.name).toBe('alpha-web');
+    expect((await t.prisma.organization.findUniqueOrThrow({ where: { id: orgA } })).name).toBe(
+      'Alpha',
+    );
     expect(await t.prisma.application.count({ where: { organizationId: orgA } })).toBe(1);
     expect(await t.prisma.organizationDomain.count({ where: { organizationId: orgA } })).toBe(1);
   });
@@ -102,8 +112,9 @@ describe('tenant isolation', () => {
       data: {
         id: 'alice-session',
         type: 'Session',
+        uid: 'alice-session',
         accountId: a.userId,
-        payload: {},
+        payload: { uid: 'alice-session' },
         expiresAt: new Date(Date.now() + 60_000),
       },
     });

@@ -10,12 +10,16 @@ with roles, and has its own audit log and user list.
 | Permission                                   | Member | Admin | Owner |
 | -------------------------------------------- | :----: | :---: | :---: |
 | View applications, users, members, audit log |   ✓    |   ✓   |   ✓   |
+| See end users' IP addresses                  |        |   ✓   |   ✓   |
 | Create, edit and delete applications         |        |   ✓   |   ✓   |
 | Rotate client secrets                        |        |   ✓   |   ✓   |
 | Invite people, revoke invitations            |        |   ✓   |   ✓   |
 | Change roles between Member and Admin        |        |   ✓   |   ✓   |
 | Remove Members and Admins                    |        |   ✓   |   ✓   |
+| Sign out, block, unblock and remove users    |        |   ✓   |   ✓   |
+| Rename the organization, export its data     |        |   ✓   |   ✓   |
 | Grant, change or remove the Owner role       |        |       |   ✓   |
+| Delete the organization                      |        |       |   ✓   |
 
 Roles are enforced by the API on every request, not only hidden in the portal. An organization
 always keeps at least one Owner: the last Owner cannot leave or be demoted until someone else is
@@ -35,12 +39,54 @@ sign-up), and accepts.
 
 ## Leaving and removing
 
-Anyone can leave an organization from the Members page, except the last Owner. Removing a member
+Anyone can leave an organization from the Members page, except the last Owner. The last Owner
+also cannot delete their Authora account: they make someone else Owner, or delete the
+organization, first. Removing a member
 takes effect immediately for portal access. It does not affect their Authora account or the
 apps they sign in to as an end user.
 
+## Users
+
+**Users** lists everyone who signed in to one of your applications, most recent first. Each
+person has one global Authora identity, which belongs to them, not to you; your organization
+sees them only by a [pairwise subject](/docs/concepts/user-identifiers/) and by what they allowed
+your apps to see. Search by the start of a subject, by part of an email address (only for users
+who consented to share their email with one of your apps), by status, or by first and last
+sign-in date. A user's page shows the apps they use and what they allowed, and their recent
+sign-ins from the audit log.
+
+Admins and Owners can, after confirming with a passkey:
+
+- **Sign out of our apps** revokes the user's grants, refresh tokens, authorization codes and
+  stored access tokens for **your** applications. They can sign in again.
+- **Block** signs them out as above and refuses them at authorization for your apps: hosted
+  login tells them your organization blocked their access, `prompt=none` returns
+  `login_required`, and refresh tokens and UserInfo fail. Their Authora account and other
+  organizations' apps keep working.
+- **Unblock** lets them sign in to your apps again, with their earlier consents.
+- **Remove from organization** signs them out, deletes their consents to your apps and blocks
+  them.
+
+There is no "delete user": an organization can never delete a global identity, see another
+organization's users, or sign someone out of another organization's apps. "Remove" means remove
+from **your** organization. The user stays listed as blocked, so they cannot quietly sign in
+again; unblock them to let them back in. JWT access tokens already issued for your
+[APIs](/docs/guides/protect-api/) stay valid until they expire (at most 15 minutes).
+
+## Settings
+
+- **Rename**: Admins and Owners. Users see the name on sign-in and consent screens.
+- **Export**: Admins and Owners download one JSON file with the organization's applications
+  (never their secrets), members, domains, pending invitations, users (by subject) and the full
+  audit log, in which every actor appears as their subject for your organization.
+- **Delete**: Owners only, after confirming with a passkey and typing the organization's name.
+  It deletes every application and API, domain, invitation and membership and the user list, and
+  revokes every grant and token issued to your applications at once. It cannot be undone; users
+  keep their Authora accounts. Authora retains the audit log.
+
 ## Audit log
 
-Every organization has an append-only audit log: sign-ins to your apps, consent decisions,
-application changes, secret rotations, invitations and role changes, with time, outcome and IP
-address.
+Every organization has an append-only audit log: sign-ins to your apps (and sign-ins refused
+because a user is blocked), consent decisions, application changes, secret rotations,
+invitations and role changes, user sign-outs and blocks, renames and exports, with time, outcome
+and IP address (IP addresses for Admins and Owners only).

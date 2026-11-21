@@ -30,7 +30,15 @@ import {
 } from './Problems.js';
 
 type Step =
-  'loading' | 'home' | 'signup' | 'add-recovery' | 'recover' | 'consent' | 'help' | 'done';
+  | 'loading'
+  | 'home'
+  | 'blocked'
+  | 'signup'
+  | 'add-recovery'
+  | 'recover'
+  | 'consent'
+  | 'help'
+  | 'done';
 type Redirect = { redirectTo: string };
 
 const uid = window.location.pathname.match(/^\/interaction\/([^/]+)/)?.[1];
@@ -105,7 +113,7 @@ export function App() {
           if (!d.consent?.required) return go(await api.post<Redirect>('/consent'));
           return setStep('consent');
         }
-        setStep(d.signedUp ? 'add-recovery' : webauthn ? 'home' : 'help');
+        setStep(d.signedUp ? 'add-recovery' : d.blocked ? 'blocked' : webauthn ? 'home' : 'help');
       })
       .catch((err: unknown) => {
         if (active) setProblem(loadProblem(err));
@@ -143,6 +151,13 @@ export function App() {
       title={step === 'help' ? HELP_TITLES[help] : titles[step](app.name)}
       subtitle={app.organization}
     >
+      {step === 'blocked' && (
+        <Blocked
+          {...props}
+          organization={app.organization ?? 'This organization'}
+          onOtherAccount={() => setStep('home')}
+        />
+      )}
       {step === 'home' && (
         <Home
           {...props}
@@ -180,6 +195,7 @@ export function App() {
 
 const titles: Record<Exclude<Step, 'loading' | 'done' | 'help'>, (app: string) => string> = {
   home: (app) => `Sign in to ${app}`,
+  blocked: () => 'Access blocked',
   signup: () => 'Create your account',
   'add-recovery': () => 'Add a recovery method',
   recover: () => 'Recover your account',
@@ -217,6 +233,34 @@ function Consent({
       <p className={ui.hint}>
         Only allow apps you trust. You can remove access at any time from your Authora account.
       </p>
+    </>
+  );
+}
+
+/** The app's organization blocked this account (ADR 0010); other apps are not affected. */
+function Blocked({
+  api,
+  busy,
+  error,
+  run,
+  go,
+  organization,
+  onOtherAccount,
+}: StepProps & { organization: string; onOtherAccount: () => void }) {
+  const back = run(async () => go(await api.post<Redirect>('/abort')));
+  return (
+    <>
+      <p className={ui.text} role="alert">
+        {organization} has blocked your access to its applications. Your Authora account and the
+        other apps you use are not affected. Contact {organization} if you think this is a mistake.
+      </p>
+      <button className={ui.primary} onClick={back} disabled={busy} autoFocus>
+        Return to the application
+      </button>
+      <button className={ui.secondary} onClick={onOtherAccount} disabled={busy}>
+        Use a different account
+      </button>
+      <ErrorText error={error} />
     </>
   );
 }

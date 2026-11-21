@@ -1,13 +1,19 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import Provider, { errors, type Configuration, type KoaContextWithOIDC } from 'oidc-provider';
+import Provider, {
+  errors,
+  interactionPolicy,
+  type Configuration,
+  type KoaContextWithOIDC,
+} from 'oidc-provider';
 import { ENV, type Env } from '../../config/env.js';
 import { hmac, safeEqual, sha256 } from '../../common/crypto.js';
 import { requestId } from '../../common/request-meta.js';
 import { PrismaService } from '../../infra/prisma.service.js';
-import { AccessRevocationService } from '../identity/index.js';
+import { AccessRevocationService, UserService } from '../identity/index.js';
 import { SigningKeyService } from '../keys/index.js';
 import { EXTRA_CLIENT_METADATA, toClientMetadata } from './client-metadata.js';
 import { createPrismaAdapter } from './prisma-adapter.js';
+import { SessionService } from './session.service.js';
 
 const MINUTE = 60;
 const DAY = 24 * 60 * MINUTE;
@@ -17,6 +23,11 @@ const CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
 const SCOPE_CLAIMS = { openid: ['sub'], profile: ['name'], email: ['email', 'email_verified'] };
 /** Access tokens for a customer's API carry the OpenID scopes the user consented to. */
 const API_SCOPES = 'openid profile email';
+/**
+ * Login-prompt reason when the signed-in user is blocked by the client's organization
+ * (ADR 0010). Hosted login shows why; prompt=none gets login_required.
+ */
+export const BLOCKED_REASON = 'organization_access_blocked';
 
 interface TrySignInRequest {
   code: string;
@@ -53,7 +64,18 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly keys: SigningKeyService,
     private readonly revocation: AccessRevocationService,
+    private readonly sessions: SessionService,
+    private readonly users: UserService,
   ) {}
+
+  /** Whether an organization blocked this user from its applications (ADR 0010). */
+  async isBlocked(organizationId: string, userId: string): Promise<boolean> {
+    const row = await this.prisma.organizationUser.findUnique({
+      where: { organizationId_userId: { organizationId, userId } },
+      select: { blockedAt: true },
+    });
+    return Boolean(row?.blockedAt);
+  }
 
   /** Pairwise `sub` for an organization: stable per (org, user), unlinkable across orgs. */
   subjectFor(organizationId: string, userId: string): string {
@@ -64,6 +86,23 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
     const env = this.env;
     const audience = env.MANAGEMENT_API_AUDIENCE;
     const isFirstParty = (client: { [key: string]: unknown }) => client['first_party'] === true;
+
+    // A user an organization blocked is sent to hosted login, even with a session, for that
+    // organization's apps only; hosted login refuses to complete the sign-in.
+    const policy = interactionPolicy.base();
+    policy.get('login')!.checks.add(
+      new interactionPolicy.Check(
+        BLOCKED_REASON,
+        'Access to this application was blocked by its organization',
+        'login_required',
+        async (ctx) => {
+          const accountId = ctx.oidc.session?.accountId;
+          const client = ctx.oidc.client as unknown as Record<string, unknown> | undefined;
+          if (!accountId || !client || isFirstParty(client)) return false;
+          return this.isBlocked(String(client['organization_id']), accountId);
+        },
+      ),
+    );
 
     const configuration: Configuration = {
       adapter: createPrismaAdapter(this.prisma, async (clientId) => {
@@ -90,8 +129,11 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
         long: { signed: true, httpOnly: true, sameSite: 'lax' },
         short: { signed: true, httpOnly: true, sameSite: 'lax' },
       },
-      interactions: { url: (_ctx, interaction) => `/interaction/${interaction.uid}` },
-      findAccount: async (_ctx, sub) => {
+      interactions: { policy, url: (_ctx, interaction) => `/interaction/${interaction.uid}` },
+      // With a token or code (token endpoint, UserInfo) a block of the client's organization
+      // makes the account unknown, so refresh, code exchange and UserInfo fail for it.
+      findAccount: async (_ctx, sub, token) => {
+        if (token?.clientId && (await this.blockedForClient(token.clientId, sub))) return undefined;
         const claims = await this.accountClaims(sub);
         // The provider releases each claim only for scopes the user consented to.
         return claims && { accountId: sub, claims: async () => ({ ...claims, sub }) };
@@ -118,6 +160,17 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
       clientBasedCORS: (_ctx, origin, client) => {
         const allowed = (client as unknown as Record<string, unknown>)['allowed_origins'];
         return Array.isArray(allowed) && allowed.includes(origin);
+      },
+      formats: {
+        customizers: {
+          // Portal tokens name their provider session, so the account page can mark the
+          // current one and "sign out everywhere else" can keep it.
+          jwt: (_ctx, token, jwt) => {
+            if ('sessionUid' in token && token.sessionUid && jwt.payload.aud === audience) {
+              jwt.payload['session_uid'] = token.sessionUid;
+            }
+          },
+        },
       },
       rotateRefreshToken: true,
       ttl: {
@@ -243,11 +296,54 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
         .catch((err: unknown) => this.logger.error({ err }, 'Token revocation on logout failed'));
     });
 
+    // Every successful authorization, including single sign-on without hosted login, records
+    // where the session was used and that the user uses the client's organization. The
+    // response waits for it (the middleware below), so the records exist once the app has a code.
+    this.provider.on('authorization.success', (ctx: KoaContextWithOIDC) => {
+      ctx.state['afterAuthorization'] = this.afterAuthorization(ctx).catch((err: unknown) =>
+        this.logger.error({ err }, 'Recording an authorization failed'),
+      );
+    });
+    this.provider.use(async (ctx, next) => {
+      await next();
+      await ctx.state['afterAuthorization'];
+    });
+    this.provider.on('grant.success', (ctx: KoaContextWithOIDC) => {
+      const source = ctx.oidc.entities.RefreshToken ?? ctx.oidc.entities.AuthorizationCode;
+      if (!source?.sessionUid) return;
+      this.sessions
+        .touchTime(source.sessionUid)
+        .catch((err: unknown) => this.logger.error({ err }, 'Recording session activity failed'));
+    });
+
     this.cleanupTimer = setInterval(() => void this.deleteExpired(), CLEANUP_INTERVAL_MS).unref();
   }
 
   onModuleDestroy() {
     clearInterval(this.cleanupTimer);
+  }
+
+  private async afterAuthorization(ctx: KoaContextWithOIDC) {
+    const session = ctx.oidc.session;
+    const client = ctx.oidc.client as unknown as Record<string, unknown> | undefined;
+    if (!session?.uid || !session.accountId) return;
+    await this.sessions.touch(session.uid, session.accountId, ctx.ip, ctx.get('user-agent'));
+    if (client && client['first_party'] !== true) {
+      const organizationId = String(client['organization_id']);
+      await this.users.linkOrganization(
+        organizationId,
+        session.accountId,
+        this.subjectFor(organizationId, session.accountId),
+      );
+    }
+  }
+
+  private async blockedForClient(clientId: string, userId: string) {
+    const app = await this.prisma.application.findUnique({
+      where: { clientId },
+      select: { organizationId: true, firstParty: true },
+    });
+    return Boolean(app && !app.firstParty && (await this.isBlocked(app.organizationId, userId)));
   }
 
   /** Every claim this account could release; the provider filters them by consented scope. */
@@ -313,5 +409,6 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
       where: { expiresAt: { lt: new Date() } },
     });
     if (count) this.logger.debug({ count }, 'Deleted expired OIDC artifacts');
+    await this.sessions.deleteOrphanedActivity();
   }
 }

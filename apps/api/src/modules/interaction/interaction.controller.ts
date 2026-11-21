@@ -1,4 +1,15 @@
-import { Body, Controller, Get, HttpCode, Logger, Param, Post, Req, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Logger,
+  Param,
+  Post,
+  Req,
+  Res,
+} from '@nestjs/common';
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server';
 import {
   ErrorCodes,
@@ -24,7 +35,7 @@ import {
   UserService,
   type OtpTarget,
 } from '../identity/index.js';
-import { OidcService } from '../oidc/index.js';
+import { BLOCKED_REASON, OidcService } from '../oidc/index.js';
 import { credentialBody, loginOptionsBody, loginVerifyBody } from './credential.js';
 
 const STATE_TTL_SECONDS = 600;
@@ -43,6 +54,14 @@ interface InteractionUser {
 interface RecoveryGrant extends InteractionUser {
   requestId?: string;
 }
+
+const blocked = (organization: string) =>
+  new AppError(
+    ErrorCodes.ACCESS_BLOCKED,
+    `${organization} has blocked your access to its applications. Your Authora account and ` +
+      'other apps are not affected. Contact them if you think this is a mistake.',
+    HttpStatus.FORBIDDEN,
+  );
 
 const expired = () =>
   new AppError(ErrorCodes.INTERACTION_EXPIRED, 'This sign-in session expired. Please start again.');
@@ -118,6 +137,8 @@ export class InteractionController {
         homeUrl: app && app.type !== 'NATIVE' ? webOrigin(details.params.redirect_uri) : undefined,
       },
       signedUp: Boolean(await this.redis.exists(`ix:user:${uid}`)),
+      // The signed-in user is blocked by this app's organization (ADR 0010).
+      blocked: prompt.name === 'login' && prompt.reasons.includes(BLOCKED_REASON),
       consent,
     };
   }
@@ -671,7 +692,21 @@ export class InteractionController {
     action: string,
   ) {
     const clientId = String(details.params.client_id);
-    const app = await this.prisma.application.findUnique({ where: { clientId } });
+    const app = await this.prisma.application.findUnique({
+      where: { clientId },
+      include: { organization: { select: { name: true } } },
+    });
+    if (app && !app.firstParty && (await this.oidc.isBlocked(app.organizationId, userId))) {
+      await this.audit.record({
+        action: 'auth.blocked',
+        outcome: 'DENIED',
+        actorUserId: userId,
+        organizationId: app.organizationId,
+        metadata: { clientId, via: action },
+        meta: requestMeta(req),
+      });
+      throw blocked(app.organization.name);
+    }
     if (app && !app.firstParty) {
       await this.users.linkOrganization(
         app.organizationId,

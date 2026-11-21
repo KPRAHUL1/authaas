@@ -49,4 +49,9 @@ session.refreshToken = next.refreshToken; // always store the new one
   Authora asks the user to confirm, then returns them to your app.
 - **Revoke a token** you no longer need: `auth.revoke(token)`.
 
-Users can also revoke Authora sessions themselves from their account.
+Users can also see and end Authora sessions themselves from their account (**Active sessions &
+devices**: browser, IP address and last activity of each), sign out everywhere else after
+confirming with a passkey, or delete their account. Signing a session out revokes the grants and
+refresh tokens issued through it. An organization can also sign a user out of its own apps, or
+block them (see [Organizations](/docs/concepts/organizations/#users)); that never ends the
+user's Authora session or their sign-ins to other organizations' apps.

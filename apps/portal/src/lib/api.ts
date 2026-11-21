@@ -15,18 +15,22 @@ export class ApiError extends Error {
   }
 }
 
+async function accessToken() {
+  const session = await sessionStore.get();
+  if (!session || session.expiresAt <= Math.floor(Date.now() / 1000) + 10) redirect('/auth/login');
+  return session.accessToken;
+}
+
 /** Server-side call to the management API with the signed-in user's access token. */
 export async function api<T>(
   path: string,
   init: { method?: string; body?: unknown } = {},
 ): Promise<T> {
-  const session = await sessionStore.get();
-  if (!session || session.expiresAt <= Math.floor(Date.now() / 1000) + 10) redirect('/auth/login');
-
+  const token = await accessToken();
   const res = await fetch(`${env.apiUrl}${path}`, {
     method: init.method ?? 'GET',
     headers: {
-      authorization: `Bearer ${session.accessToken}`,
+      authorization: `Bearer ${token}`,
       ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}),
     },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
@@ -40,6 +44,16 @@ export async function api<T>(
     throw new ApiError(res.status, err?.code ?? 'internal_error', err?.message ?? 'Request failed');
   }
   return data as T;
+}
+
+/** A streamed download (data exports): the API's response, to pass through unread. */
+export async function apiDownload(path: string): Promise<Response> {
+  const res = await fetch(`${env.apiUrl}${path}`, {
+    headers: { authorization: `Bearer ${await accessToken()}` },
+    cache: 'no-store',
+  });
+  if (res.status === 401) redirect('/auth/login');
+  return res;
 }
 
 /** Read once per request: the organization layout and its pages both need these. */
@@ -135,16 +149,47 @@ export interface ConnectedApp {
   grantedAt: string;
   updatedAt: string;
 }
+/** A provider session ("Active sessions & devices"). `id` is the session uid. */
 export interface Session {
   id: string;
+  current: boolean;
   signedInAt: string | null;
+  lastActiveAt: string | null;
   expiresAt: string;
+  userAgent: string | null;
+  ip: string | null;
   applications: string[];
 }
 export interface OrgUser {
   subject: string;
   firstSeenAt: string;
   lastSeenAt: string;
+  blockedAt: string | null;
+  /** Only while the user lets one of the organization's apps see it. */
+  email: string | null;
+}
+export interface OrgUserPage {
+  users: OrgUser[];
+  nextOffset: number | null;
+}
+export interface OrgUserDetail extends OrgUser {
+  applications: {
+    clientId: string;
+    name: string;
+    scopes: string[];
+    consentedAt: string | null;
+    activeGrants: number;
+  }[];
+  recentSignIns: {
+    id: string;
+    occurredAt: string;
+    action: string;
+    outcome: string;
+    clientId: string | null;
+    /** Admins and owners only. */
+    ip?: string | null;
+    userAgent?: string | null;
+  }[];
 }
 export interface AuditEvent {
   id: string;

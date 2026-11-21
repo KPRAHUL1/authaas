@@ -3,10 +3,14 @@ import { ConsentModule } from '../consent/index.js';
 import { IdentityModule } from '../identity/index.js';
 import { KeysModule } from '../keys/index.js';
 import { OidcModule } from '../oidc/index.js';
+import { AccountService } from './account.service.js';
 import { ApplicationService } from './application.service.js';
 import { DomainsController } from './domain.controllers.js';
 import { DomainService, dnsTxtLookup, TXT_LOOKUP } from './domain.service.js';
 import { AccessTokenGuard, OrgMemberGuard } from './guards.js';
+import { OrgUsersController } from './org-user.controllers.js';
+import { OrgUserService } from './org-user.service.js';
+import { OrganizationService } from './organization.service.js';
 import { RolesGuard } from './permissions.js';
 import { InvitationsController, TeamController } from './team.controllers.js';
 import { TeamService } from './team.service.js';
@@ -22,13 +26,17 @@ import {
   controllers: [
     MeController,
     OrganizationsController,
+    OrgUsersController,
     ApplicationsController,
     DomainsController,
     TeamController,
     InvitationsController,
   ],
   providers: [
+    AccountService,
     ApplicationService,
+    OrganizationService,
+    OrgUserService,
     DomainService,
     { provide: TXT_LOOKUP, useValue: dnsTxtLookup },
     TeamService,
