@@ -30,3 +30,6 @@ apps/web/public/pricing/
 apps/web/public/contact/
 apps/web/.taste-skill/
 apps/web/shots/
+
+# Claude Code agent worktrees
+.claude/
