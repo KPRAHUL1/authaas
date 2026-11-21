@@ -1,0 +1,34 @@
+export const metadata = { title: 'Subprocessors (draft)' };
+
+# Subprocessors
+
+Last updated: <ToFill>date of last update</ToFill>
+
+Third parties that process personal data for the Authora service. Changes are announced as
+described in the [Data Processing Addendum](/legal/dpa/).
+
+## In use
+
+The Service runs entirely on Amazon Web Services, as defined in the infrastructure code
+(`infra/terraform`).
+
+| Subprocessor                                                            | Services used                                                                    | Purpose                                                                                                 | Location                       |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| <ToFill>AWS contracting entity, e.g. Amazon Web Services, Inc.</ToFill> | ECS Fargate, Elastic Load Balancing, AWS WAF, Route 53, Certificate Manager, ECR | Running the API, sign-in pages, portal and website; TLS; edge protection                                | <ToFill>AWS region(s)</ToFill> |
+|                                                                         | RDS for PostgreSQL, ElastiCache for Redis                                        | Storing accounts, passkey public keys, contacts, consents, sessions and audit events; short-lived codes | <ToFill>AWS region(s)</ToFill> |
+|                                                                         | KMS, Secrets Manager                                                             | Encrypting signing keys and data; storing service secrets                                               | <ToFill>AWS region(s)</ToFill> |
+|                                                                         | CloudWatch Logs, S3                                                              | Application logs; load-balancer access logs (IP addresses, 90 days)                                     | <ToFill>AWS region(s)</ToFill> |
+|                                                                         | Simple Email Service (SES)                                                       | Sending one-time codes, recovery notices, security alerts and invitations by email                      | <ToFill>AWS region(s)</ToFill> |
+|                                                                         | Simple Notification Service (SNS)                                                | Sending one-time codes and security alerts by SMS                                                       | <ToFill>AWS region(s)</ToFill> |
+
+## Not yet decided
+
+None of these is in use today. Each must be listed above before it receives personal data.
+
+| Category                         | Status |
+| -------------------------------- | ------ |
+| Payments and billing             | TBD    |
+| Customer support / help desk     | TBD    |
+| Business email for support inbox | TBD    |
+| Error monitoring                 | TBD    |
+| Product analytics                | TBD    |

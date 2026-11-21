@@ -1,7 +1,8 @@
 import type { MDXComponents } from 'mdx/types';
 import Link from 'next/link';
-import type { ComponentProps, ReactNode } from 'react';
+import { isValidElement, type ComponentProps, type ReactNode } from 'react';
 import { CodeBlock } from '@/components/code-block';
+import { slugify } from '@/slug.mjs';
 
 /** Highlighted note inside docs pages: <Callout type="warning">…</Callout> */
 export function Callout({
@@ -89,19 +90,42 @@ export function Quickstarts() {
   );
 }
 
+/** Plain text of rendered MDX children (for heading anchors). */
+function textOf(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join('');
+  if (isValidElement<{ children?: ReactNode }>(node)) return textOf(node.props.children);
+  return '';
+}
+
+/**
+ * A company fact the legal drafts still need: renders as a highlighted [[TO FILL: …]] so an
+ * unfinished page can never pass for a final one. <ToFill>company legal name</ToFill>
+ */
+export function ToFill({ children }: { children: ReactNode }) {
+  return (
+    <mark className="rounded bg-yellow-200 px-1 font-mono text-[0.85em] font-semibold text-rose-800 ring-1 ring-rose-400">
+      [[TO FILL: {children}]]
+    </mark>
+  );
+}
+
 export function useMDXComponents(components: MDXComponents): MDXComponents {
   return {
     // Fenced code: ```ts ... ``` -> <pre><code>…</code></pre>
     pre: ({ children }: ComponentProps<'pre'>) => <CodeBlock>{children}</CodeBlock>,
     a: ({ href = '', children }: ComponentProps<'a'>) =>
       // Marketing pages are static HTML outside the Next app: plain links for those.
-      href.startsWith('/docs/') ? (
+      href.startsWith('/docs/') || href.startsWith('/legal/') ? (
         <Link href={href}>{children}</Link>
       ) : (
         <a href={href} rel="noreferrer">
           {children}
         </a>
       ),
+    // Headings get anchors (linked from other pages and from search results).
+    h2: ({ children }: ComponentProps<'h2'>) => <h2 id={slugify(textOf(children))}>{children}</h2>,
+    h3: ({ children }: ComponentProps<'h3'>) => <h3 id={slugify(textOf(children))}>{children}</h3>,
     table: (props: ComponentProps<'table'>) => (
       <div className="overflow-x-auto">
         <table {...props} />
@@ -109,6 +133,7 @@ export function useMDXComponents(components: MDXComponents): MDXComponents {
     ),
     Callout,
     Quickstarts,
+    ToFill,
     ...components,
   };
 }

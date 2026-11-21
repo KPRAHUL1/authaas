@@ -16,3 +16,6 @@ apps/web/public/*/index.html
 apps/web/shots/
 apps/web/.taste-skill/
 .claude/
+# Generated: docs search index, management API OpenAPI document (scripts/openapi.mjs)
+apps/web/public/search-index.json
+apps/web/public/openapi/

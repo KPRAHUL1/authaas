@@ -162,8 +162,18 @@ export function Footer() {
       >
         {site.name}
       </p>
-      <div className="border-t border-line py-6 text-center text-xs text-ink-soft/70">
-        © {new Date().getFullYear()} {site.name}. All rights reserved.
+      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-line py-6 text-xs text-ink-soft/70">
+        <span>
+          © {new Date().getFullYear()} {site.name}. All rights reserved.
+        </span>
+        <nav aria-label="Legal" className="flex gap-4">
+          <a href="/legal/privacy/" className="hover:text-cobalt">
+            Privacy
+          </a>
+          <a href="/legal/terms/" className="hover:text-cobalt">
+            Terms
+          </a>
+        </nav>
       </div>
     </footer>
   );

@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { DocsSearch } from '@/components/docs-search';
 import { ALL_DOCS, DOCS_NAV } from '@/docs-nav';
 
 const normalize = (p: string) => (p.endsWith('/') ? p : `${p}/`);
@@ -40,64 +40,6 @@ export function DocsSidebar() {
         </div>
       ))}
     </nav>
-  );
-}
-
-function DocsSearch() {
-  const router = useRouter();
-  const [q, setQ] = useState('');
-  const results = useMemo(() => {
-    const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-    if (!terms.length) return [];
-    return ALL_DOCS.filter((d) => {
-      const hay = `${d.title} ${d.keywords}`.toLowerCase();
-      return terms.every((t) => hay.includes(t));
-    }).slice(0, 8);
-  }, [q]);
-
-  return (
-    <div className="relative">
-      <label htmlFor="docs-search" className="sr-only">
-        Search documentation
-      </label>
-      <input
-        id="docs-search"
-        type="search"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && results[0]) {
-            router.push(results[0].href);
-            setQ('');
-          }
-        }}
-        placeholder="Search docs…"
-        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
-        autoComplete="off"
-      />
-      {q && (
-        <ul
-          role="listbox"
-          className="absolute z-20 mt-1 w-full overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg"
-        >
-          {results.length === 0 ? (
-            <li className="px-3 py-2 text-sm text-slate-500">No results</li>
-          ) : (
-            results.map((r) => (
-              <li key={r.href} role="option" aria-selected={false}>
-                <Link
-                  href={r.href}
-                  onClick={() => setQ('')}
-                  className="block px-3 py-2 text-sm text-slate-700 hover:bg-blue-50 hover:text-blue-700"
-                >
-                  {r.title}
-                </Link>
-              </li>
-            ))
-          )}
-        </ul>
-      )}
-    </div>
   );
 }
 
