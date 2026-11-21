@@ -12,11 +12,13 @@ export interface Limit {
   windowSeconds: number;
 }
 
-const limited = () =>
+/** `retryAfterSeconds` (also sent as `Retry-After`) is when the current window ends. */
+const limited = (limit: Limit, ttl: number) =>
   new AppError(
     ErrorCodes.RATE_LIMITED,
     'Too many attempts. Please wait and try again.',
     HttpStatus.TOO_MANY_REQUESTS,
+    { retryAfterSeconds: ttl > 0 ? ttl : limit.windowSeconds },
   );
 
 /** Fixed-window limiter shared by every API instance through Redis. */
@@ -26,18 +28,22 @@ export class RateLimiter {
 
   /** Rejects once `limit` was consumed `max` times, without counting this call. */
   async assertBelow(limit: Limit): Promise<void> {
-    if (Number(await this.redis.get(`rl:${limit.name}:${limit.key}`)) >= limit.max) throw limited();
+    const key = `rl:${limit.name}:${limit.key}`;
+    if (Number(await this.redis.get(key)) >= limit.max) {
+      throw limited(limit, await this.redis.ttl(key));
+    }
   }
 
   async consume(...limits: Limit[]): Promise<void> {
     for (const limit of limits) {
       const key = `rl:${limit.name}:${limit.key}`;
-      const [[, count]] = (await this.redis
+      const [[, count], , [, ttl]] = (await this.redis
         .multi()
         .incr(key)
         .expire(key, limit.windowSeconds, 'NX')
-        .exec()) as [[null, number], [null, number]];
-      if (count > limit.max) throw limited();
+        .ttl(key)
+        .exec()) as [[null, number], [null, number], [null, number]];
+      if (count > limit.max) throw limited(limit, ttl);
     }
   }
 }

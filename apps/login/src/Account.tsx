@@ -6,7 +6,8 @@ import {
 } from '@simplewebauthn/browser';
 import { useEffect, useState } from 'react';
 import { accountApi } from './api.js';
-import { Card, ErrorText, message } from './App.js';
+import { Card, ErrorText } from './App.js';
+import { errorMessage as message } from './errors.js';
 import { ui } from './ui.js';
 
 type Purpose = 'verify' | 'add_passkey';

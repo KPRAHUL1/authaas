@@ -29,6 +29,9 @@ export class AppExceptionFilter implements ExceptionFilter {
         requestId,
         details: exception.details,
       };
+      const retryAfter = (exception.details as { retryAfterSeconds?: unknown } | undefined)
+        ?.retryAfterSeconds;
+      if (typeof retryAfter === 'number') res.setHeader('Retry-After', String(retryAfter));
     } else if (exception instanceof HttpException) {
       status = exception.getStatus();
       body = {

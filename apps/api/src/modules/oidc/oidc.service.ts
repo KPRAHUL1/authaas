@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nest
 import Provider, { errors, type Configuration, type KoaContextWithOIDC } from 'oidc-provider';
 import { ENV, type Env } from '../../config/env.js';
 import { hmac, safeEqual, sha256 } from '../../common/crypto.js';
+import { requestId } from '../../common/request-meta.js';
 import { PrismaService } from '../../infra/prisma.service.js';
 import { AccessRevocationService } from '../identity/index.js';
 import { SigningKeyService } from '../keys/index.js';
@@ -190,12 +191,30 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
           },
         },
       },
-      renderError: async (ctx, out) => {
-        ctx.type = 'html';
-        ctx.body = page(
-          'Something went wrong',
-          `<p>${escapeHtml(String(out.error_description ?? out.error))}</p>`,
+      // Errors that cannot go back to the client (unknown client, unregistered redirect_uri,
+      // expired interaction...) are shown by the hosted login's error page, in the sign-in
+      // layout. Only the error code and our request id travel: nothing from the failed request
+      // (descriptions, URIs, parameters) is reflected to the user.
+      // Clients that do not ask for HTML get the error as JSON, with the original status.
+      renderError: async (ctx, out, error) => {
+        if (ctx.accepts('json', 'html') !== 'html') {
+          ctx.body = out;
+          return;
+        }
+        const code =
+          error instanceof errors.SessionNotFound ? 'interaction_expired' : String(out.error);
+        const ref = requestId(ctx.req);
+        // The reference the user quotes to support; the error page links it to this line.
+        this.logger.warn(
+          { requestId: ref, error: out.error, route: ctx.oidc?.route },
+          'OIDC error',
         );
+        const query = new URLSearchParams({
+          code: /^[a-z_]{1,64}$/.test(code) ? code : 'server_error',
+          ref,
+        });
+        ctx.status = 303;
+        ctx.redirect(`/error?${query}`);
       },
     };
 
