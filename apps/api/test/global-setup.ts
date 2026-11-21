@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { PrismaClient } from '@authaas/db';
 import { testEnv } from './test-env.js';
 
+const adminDbName = (url: string) => new URL(url).pathname.slice(1);
+
 /** Creates the isolated test database (once) and applies migrations. */
 export default async function globalSetup() {
   const env = testEnv(process.env);
@@ -10,7 +12,8 @@ export default async function globalSetup() {
   adminUrl.pathname = '/postgres';
   const admin = new PrismaClient({ datasourceUrl: adminUrl.href });
   try {
-    await admin.$executeRawUnsafe('CREATE DATABASE authaas_test');
+    // The name is validated in testEnv (lowercase identifier), so quoting it is safe.
+    await admin.$executeRawUnsafe(`CREATE DATABASE "${adminDbName(env.DATABASE_URL!)}"`);
   } catch (err) {
     if (!String(err).includes('already exists')) throw err;
   } finally {
