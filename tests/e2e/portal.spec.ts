@@ -169,6 +169,8 @@ test('an owner invites a teammate, who joins as a read-only member', async ({ br
 });
 
 test('an admin registers an API and runs Try sign-in for a web app', async ({ page }) => {
+  // The longest journey (sign-up, wizard, step-up, hosted sign-in): give it room on a cold stack.
+  test.slow();
   await withPasskeyDevice(page);
   await page.goto(PORTAL);
   await page.click('#portal-login');

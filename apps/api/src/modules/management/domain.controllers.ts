@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { addDomainSchema } from '@authaas/shared';
 import type { Request } from 'express';
+import { AppError } from '../../common/errors.js';
 import { requestMeta } from '../../common/request-meta.js';
 import { parse } from '../../common/validation.js';
 import { RateLimiter } from '../../infra/rate-limiter.js';
@@ -63,7 +64,15 @@ export class DomainsController {
       max: 20,
       windowSeconds: 600,
     });
-    const d = await this.domains.verify(orgId(req), id);
+    let d;
+    try {
+      d = await this.domains.verify(orgId(req), id);
+    } catch (err) {
+      // Failed attempts are audited too: repeated failures on a name can mean a takeover attempt.
+      const reason = err instanceof AppError ? err.code : 'error';
+      await this.record(req, 'domain.verified', current.id, current.domain, 'FAILURE', reason);
+      throw err;
+    }
     if (!current.verifiedAt) await this.record(req, 'domain.verified', d.id, d.domain);
     return toDomainView(d);
   }
@@ -78,15 +87,22 @@ export class DomainsController {
     await this.record(req, 'domain.removed', d.id, d.domain);
   }
 
-  private record(req: Request, action: string, id: string, domain: string) {
+  private record(
+    req: Request,
+    action: string,
+    id: string,
+    domain: string,
+    outcome: 'SUCCESS' | 'FAILURE' = 'SUCCESS',
+    reason?: string,
+  ) {
     return this.audit.record({
       action,
-      outcome: 'SUCCESS',
+      outcome,
       organizationId: orgId(req),
       actorUserId: req.auth!.userId,
       targetType: 'domain',
       targetId: id,
-      metadata: { domain },
+      metadata: reason ? { domain, reason } : { domain },
       meta: requestMeta(req),
     });
   }

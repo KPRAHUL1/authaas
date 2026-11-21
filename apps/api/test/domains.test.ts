@@ -84,10 +84,11 @@ describe('organization domains', () => {
     publish(d.record);
     const res = await call().verify(d.id).expect(200);
     expect(res.body.verifiedAt).toBeTruthy();
-    expect(await t.prisma.auditEvent.count({ where: { action: 'domain.verified' } })).toBe(1);
+    const verified = { action: 'domain.verified', outcome: 'SUCCESS' } as const;
+    expect(await t.prisma.auditEvent.count({ where: verified })).toBe(1);
     // Verifying again is a no-op.
     await call().verify(d.id).expect(200);
-    expect(await t.prisma.auditEvent.count({ where: { action: 'domain.verified' } })).toBe(1);
+    expect(await t.prisma.auditEvent.count({ where: verified })).toBe(1);
   });
 
   it('refuses verification with no record, a wrong value or a timed-out lookup', async () => {
@@ -107,6 +108,15 @@ describe('organization domains', () => {
     }
     const row = await t.prisma.organizationDomain.findUniqueOrThrow({ where: { id: d.id } });
     expect(row.verifiedAt).toBeNull();
+    // Every failed attempt is audited, with the reason.
+    const failures = await t.prisma.auditEvent.findMany({
+      where: { action: 'domain.verified', outcome: 'FAILURE' },
+    });
+    expect(failures).toHaveLength(3);
+    expect(failures[0]!.metadata).toMatchObject({
+      domain: 'acme.app',
+      reason: 'domain_verification_failed',
+    });
   });
 
   it('lets only one organization hold a domain verified', async () => {

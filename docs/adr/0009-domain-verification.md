@@ -14,7 +14,8 @@ get no tokens Acme's API would accept from Acme's apps, but Acme cannot use its 
   international names). The API returns a TXT record: `_authora-challenge.<domain>` =
   `authora-domain-verification=<token>`, a 256-bit random token per claim (stored plainly: it is
   published in DNS). Adding and removing need step-up (0006); Members only read. Audited as
-  `domain.added`, `domain.verified`, `domain.removed`. At most 20 per organization.
+  `domain.added`, `domain.verified` (failed attempts too, as FAILURE with the reason) and
+  `domain.removed`. At most 20 per organization.
 - **Verification.** "Verify" looks up the TXT record with the system resolver (`node:dns`, one
   try per server, cancelled after 5 seconds), rate-limited to 20 per organization per 10
   minutes, and sets `verifiedAt` on an exact match. It is checked once; Authora does not watch
