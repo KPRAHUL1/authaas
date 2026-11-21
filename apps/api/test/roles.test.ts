@@ -131,6 +131,18 @@ describe('organization roles and invitations', () => {
   });
 
   describe('admins', () => {
+    it('rename an application without clearing the settings they did not send', async () => {
+      const lists = {
+        postLogoutRedirectUris: ['https://acme.example/bye'],
+        allowedOrigins: ['https://acme.example'],
+      };
+      await as('ADMIN').patch(org(`/applications/${appId}`), lists).expect(200);
+      await as('ADMIN').patch(org(`/applications/${appId}`), { name: 'Acme Web 2' }).expect(200);
+      const app = (await as('ADMIN').get(org(`/applications/${appId}`))).body;
+      expect(app).toMatchObject({ name: 'Acme Web 2', ...lists });
+      expect(app.redirectUris).toEqual(['https://acme.example/cb']);
+    });
+
     it('manage applications and secrets', async () => {
       expect((await as('ADMIN').post(org('/applications'), newApp)).status).toBe(201);
       expect((await as('ADMIN').post(org(`/applications/${appId}/rotate-secret`))).status).toBe(

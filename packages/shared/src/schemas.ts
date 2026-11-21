@@ -72,9 +72,14 @@ export const createApplicationSchema = z.discriminatedUnion('type', [
 export type CreateApplicationInput = z.infer<typeof createApplicationSchema>;
 
 /** An API's identifier and an app's type never change; an API has only its name to update. */
-export const updateApplicationSchema = clientApplicationSchema
-  .omit({ type: true, environment: true })
-  .partial();
+// Spelled out rather than `.partial()`: zod keeps `.default([])` on partial fields, so an
+// omitted list would arrive as [] and wipe the saved one.
+export const updateApplicationSchema = z.object({
+  name: clientApplicationSchema.shape.name.optional(),
+  redirectUris: clientApplicationSchema.shape.redirectUris.optional(),
+  postLogoutRedirectUris: z.array(exactUri).max(20).optional(),
+  allowedOrigins: z.array(origin).max(20).optional(),
+});
 export type UpdateApplicationInput = z.infer<typeof updateApplicationSchema>;
 
 export const contactTypeSchema = z.enum(['EMAIL', 'PHONE']);
