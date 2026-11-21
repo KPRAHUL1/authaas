@@ -1,9 +1,16 @@
 import type { ApiErrorBody } from '@authaas/shared';
 
+/** Client-side code for a request that never got an answer (offline, edge down). */
+export const NETWORK_ERROR = 'network_error';
+
 export class ApiError extends Error {
   constructor(
     readonly code: string,
     message: string,
+    /** The API's request id, for the support reference. */
+    readonly requestId?: string,
+    /** From `Retry-After` on rate-limited responses. */
+    readonly retryAfterSeconds?: number,
   ) {
     super(message);
   }
@@ -11,7 +18,8 @@ export class ApiError extends Error {
 
 export interface InteractionDetails {
   prompt: string;
-  client: { name: string; organization?: string };
+  /** `homeUrl`: the app's origin, for "back to the app" links (web apps only). */
+  client: { name: string; organization?: string; homeUrl?: string };
   signedUp: boolean;
   /** Present when the prompt is consent. `required: false` means the server may skip the screen. */
   consent?: { required: boolean; scopes: { scope: string; description: string }[] };
@@ -38,11 +46,19 @@ function client(base: string) {
       headers: method === 'POST' ? { 'content-type': 'application/json' } : undefined,
       body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined,
       credentials: 'same-origin',
+    }).catch(() => {
+      throw new ApiError(NETWORK_ERROR, 'We couldn’t reach the server.');
     });
     const data: unknown = await res.json().catch(() => undefined);
     if (!res.ok) {
       const err = (data as ApiErrorBody | undefined)?.error;
-      throw new ApiError(err?.code ?? 'internal_error', err?.message ?? 'Something went wrong.');
+      const retryAfter = Number(res.headers.get('retry-after'));
+      throw new ApiError(
+        err?.code ?? 'internal_error',
+        err?.message ?? 'Something went wrong.',
+        err?.requestId,
+        retryAfter > 0 ? retryAfter : undefined,
+      );
     }
     return data as T;
   }

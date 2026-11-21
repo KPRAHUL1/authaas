@@ -12,3 +12,8 @@ const credentialSchema = z
   .passthrough();
 
 export const credentialBody = z.object({ credential: credentialSchema });
+
+/** Passkey sign-in: the explicit prompt (default) or the autofill request (conditional mediation). */
+const mediation = z.literal('conditional').optional();
+export const loginOptionsBody = z.object({ mediation });
+export const loginVerifyBody = credentialBody.extend({ mediation });

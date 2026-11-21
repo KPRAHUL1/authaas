@@ -18,6 +18,31 @@ the token endpoint.
 | `login_required` / `consent_required` | `prompt=none` was used but the user must interact. Retry without `prompt=none`.                                                               |
 | `slow_down`                           | Too many token requests from one source (HTTP 429). Back off and retry.                                                                       |
 
+### Errors that cannot go back to your app
+
+When the request itself cannot be trusted (unknown `client_id`, a `redirect_uri` that is not
+registered exactly) or the sign-in has expired, Authora does not redirect to your app. The
+browser goes to the hosted login's error page instead:
+
+```
+https://auth.<domain>/error?code=invalid_redirect_uri&ref=4f6c2c7e-…
+```
+
+The page explains the problem in plain words and shows `ref`, the request id, so users can
+quote it to your support team (and you to ours). Nothing from the failed request is shown or
+linked: no description, URI or parameter. Non-browser clients (no `Accept: text/html`) get the
+JSON error with the original HTTP status instead.
+
+| `code`                                                                          | Shown to the user as                                         |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `interaction_expired`                                                           | The sign-in timed out (10 minutes); start again from the app |
+| `invalid_client`, `invalid_redirect_uri`, `invalid_request`, `invalid_scope`, … | The app can't sign you in right now; contact its support     |
+| `access_denied`                                                                 | Sign-in isn't possible for this account                      |
+| `server_error`                                                                  | Something went wrong on our side; try again                  |
+
+On the sign-in screen itself, a timed-out sign-in links back to your app (the origin of the
+registered redirect URI the request used) for web and single-page apps.
+
 ## Authora API errors
 
 Authora's own APIs (hosted login and the developer portal) answer with a stable JSON shape:
@@ -33,7 +58,8 @@ Authora's own APIs (hosted login and the developer portal) answer with a stable 
 ```
 
 `code` is stable and safe to branch on; `message` is safe to show to users. Quote `requestId`
-when contacting support.
+when contacting support. `rate_limited` responses carry a `Retry-After` header and
+`details.retryAfterSeconds`: when the current limit window ends.
 
 | Code                          | HTTP | Meaning                                                       |
 | ----------------------------- | ---- | ------------------------------------------------------------- |

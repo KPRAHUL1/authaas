@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 import { LoggerModule } from 'nestjs-pino';
-import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { AppExceptionFilter } from './common/exception.filter.js';
+import { requestId } from './common/request-meta.js';
 import { loadEnv } from './config/env.js';
 import { InfraModule } from './infra/infra.module.js';
 import { AuditModule } from './modules/audit/index.js';
@@ -20,12 +20,7 @@ const env = loadEnv();
     LoggerModule.forRoot({
       pinoHttp: {
         level: env.LOG_LEVEL,
-        genReqId: (req: IncomingMessage) => {
-          const incoming = req.headers['x-request-id'];
-          return typeof incoming === 'string' && /^[\w-]{8,64}$/.test(incoming)
-            ? incoming
-            : randomUUID();
-        },
+        genReqId: (req: IncomingMessage) => requestId(req),
         // Never log credentials, cookies or tokens.
         redact: {
           paths: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],

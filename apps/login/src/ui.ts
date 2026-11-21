@@ -23,6 +23,10 @@ export const ui = {
   scopes:
     'flex list-none flex-col gap-2.5 rounded-xl border border-line bg-cobalt-wash/40 p-4 text-[15px] [&>li]:flex [&>li]:items-center [&>li]:gap-2.5 [&>li]:before:h-1.5 [&>li]:before:w-1.5 [&>li]:before:shrink-0 [&>li]:before:rounded-full [&>li]:before:bg-cobalt [&>li]:before:content-[""]',
   added: 'text-sm font-medium text-emerald-700',
+  /** Numbered "what you can do" list on help and error pages. */
+  steps:
+    'list-decimal space-y-2 pl-5 text-[15px] leading-relaxed text-ink-soft marker:font-semibold marker:text-cobalt',
+  reference: 'font-mono text-ink select-all',
   footer:
     'mt-4 flex items-center justify-center gap-1.5 border-t border-line pt-4 text-xs text-ink-soft/80',
 } as const;

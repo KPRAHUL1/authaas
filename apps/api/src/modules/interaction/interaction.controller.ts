@@ -25,7 +25,7 @@ import {
   type OtpTarget,
 } from '../identity/index.js';
 import { OidcService } from '../oidc/index.js';
-import { credentialBody } from './credential.js';
+import { credentialBody, loginOptionsBody, loginVerifyBody } from './credential.js';
 
 const STATE_TTL_SECONDS = 600;
 const MINUTE = 60;
@@ -46,6 +46,23 @@ interface RecoveryGrant extends InteractionUser {
 
 const expired = () =>
   new AppError(ErrorCodes.INTERACTION_EXPIRED, 'This sign-in session expired. Please start again.');
+
+/** The autofill (conditional mediation) challenge has its own slot; see loginOptions. */
+const loginBinding = (uid: string, mediation?: 'conditional') =>
+  mediation ? `${uid}:${mediation}` : uid;
+
+/**
+ * Where "back to the app" links point: the origin of the request's redirect URI, which the
+ * provider matched exactly against the app's registered list before the interaction began.
+ */
+const webOrigin = (redirectUri: unknown) => {
+  try {
+    const url = new URL(String(redirectUri));
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.origin : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 /**
  * Backend for the hosted login UI. Every route lives under /interaction/:uid so the
@@ -79,7 +96,7 @@ export class InteractionController {
     const clientId = String(details.params.client_id);
     const app = await this.prisma.application.findUnique({
       where: { clientId },
-      select: { name: true, organization: { select: { name: true } } },
+      select: { name: true, type: true, organization: { select: { name: true } } },
     });
     const prompt = details.prompt as ConsentPrompt & { name: string };
     const accountId = details.session?.accountId;
@@ -95,7 +112,11 @@ export class InteractionController {
         : undefined;
     return {
       prompt: prompt.name,
-      client: { name: app?.name ?? 'Application', organization: app?.organization.name },
+      client: {
+        name: app?.name ?? 'Application',
+        organization: app?.organization.name,
+        homeUrl: app && app.type !== 'NATIVE' ? webOrigin(details.params.redirect_uri) : undefined,
+      },
       signedUp: Boolean(await this.redis.exists(`ix:user:${uid}`)),
       consent,
     };
@@ -103,21 +124,29 @@ export class InteractionController {
 
   // ─── Sign in with an existing passkey ─────────────────────────────────────
 
+  /**
+   * Discoverable-credential options. `{ mediation: 'conditional' }` asks for the challenge of
+   * the passkey autofill request the page keeps open in the background; it is stored apart
+   * from the "Continue with a passkey" challenge, so neither ceremony overwrites the other's.
+   * Both stay single-use and bound to this interaction.
+   */
   @Post('login/options')
   @HttpCode(200)
   async loginOptions(
     @Param('uid') uid: string,
+    @Body() body: unknown,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
     await this.interaction(uid, req, res);
+    const { mediation } = parse(loginOptionsBody, body ?? {});
     await this.limiter.consume({
       name: 'login:options',
       key: this.ip(req),
       max: 30,
       windowSeconds: MINUTE,
     });
-    return this.passkeys.authenticationOptions(uid);
+    return this.passkeys.authenticationOptions(loginBinding(uid, mediation));
   }
 
   @Post('login/verify')
@@ -135,11 +164,11 @@ export class InteractionController {
       max: 30,
       windowSeconds: MINUTE,
     });
-    const { credential } = parse(credentialBody, body);
+    const { credential, mediation } = parse(loginVerifyBody, body);
     let userId: string;
     try {
       userId = await this.passkeys.verifyAuthentication(
-        uid,
+        loginBinding(uid, mediation),
         credential as unknown as AuthenticationResponseJSON,
       );
     } catch (err) {
@@ -149,6 +178,7 @@ export class InteractionController {
         metadata: {
           reason: err instanceof AppError ? err.code : 'error',
           clientId: String(details.params.client_id),
+          ...(mediation ? { mediation } : {}),
         },
         meta: requestMeta(req),
       });

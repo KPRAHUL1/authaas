@@ -105,7 +105,9 @@ test.describe.serial('passkey lifecycle through the sample app (Acme Notes)', ()
     await expect(page.locator('#login')).toBeVisible();
 
     await page.click('#login');
-    await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
+    // Passkey autofill is offered in the background; the explicit button aborts it.
+    await expect(page.getByLabel('Passkey')).toHaveAttribute('autocomplete', 'username webauthn');
+    await page.getByRole('button', { name: 'Continue with a passkey' }).click();
     await allowAccess(page);
     await expect(page.locator('#welcome')).toBeVisible();
     await page.goto('/app/profile');
@@ -116,7 +118,7 @@ test.describe.serial('passkey lifecycle through the sample app (Acme Notes)', ()
     await page.click('#logout');
     await page.getByRole('button', { name: 'Sign out' }).click();
     await page.click('#login');
-    await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
+    await page.getByRole('button', { name: 'Continue with a passkey' }).click();
     await expect(page.getByRole('button', { name: 'Deny' })).toBeVisible();
     await page.getByRole('button', { name: 'Deny' }).click();
     await expect(page.getByText(/Sign-in failed: .*access_denied/)).toBeVisible();
@@ -197,4 +199,20 @@ test('Acme Notes keeps each user’s notes private and protects its pages', asyn
   await page.getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByRole('link', { name: 'Manage your Authora account' })).toBeVisible();
   await ctx.close();
+});
+
+test('a broken sign-in request shows a safe error page with a support reference', async ({
+  page,
+}) => {
+  const auth = process.env.AUTH_ORIGIN ?? 'http://localhost:3001';
+  await page.goto(
+    `${auth}/oidc/auth?client_id=no-such-app&response_type=code&scope=openid` +
+      `&redirect_uri=${encodeURIComponent('https://evil.example/steal')}`,
+  );
+  await expect(page).toHaveURL(/\/error\?code=invalid_client&ref=/);
+  await expect(
+    page.getByRole('heading', { name: 'This app can’t sign you in right now' }),
+  ).toBeVisible();
+  await expect(page.getByText(/Support reference: [\w-]{8,}/)).toBeVisible();
+  await expect(page.locator('a[href*="evil"]')).toHaveCount(0);
 });

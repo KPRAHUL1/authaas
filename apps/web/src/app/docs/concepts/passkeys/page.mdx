@@ -24,6 +24,18 @@ user unlocks it with a fingerprint, face or device PIN.
    that the passkey has not been revoked.
 4. Only then does the OIDC flow continue.
 
+## Passkey autofill
+
+Users never type a username. In browsers that support it (WebAuthn conditional mediation),
+the sign-in screen's passkey field lists the user's saved passkeys in the browser's autofill
+dropdown: picking one signs them in. **Continue with a passkey** stays available and opens the
+browser's own passkey prompt, which also offers a phone (QR code) or a security key.
+
+Only one of the two requests is open at a time: pressing the button cancels the autofill
+request, and autofill comes back if the prompt is closed. Each has its own challenge, with the
+same rules as above (single use, 5 minutes, bound to this sign-in), so neither can invalidate
+the other's.
+
 ## The RP ID: one auth domain per environment
 
 A passkey is bound to the domain it was created for (the relying-party ID). Authora uses one
@@ -76,4 +88,16 @@ to other devices or sessions.
 ## Browser support
 
 Passkeys work in current versions of Chrome, Edge, Safari and Firefox on desktop and mobile.
-Hosted login shows a clear message if a browser cannot use passkeys.
+Hosted login never leaves a user stuck:
+
+- **No passkey on this device** (no built-in authenticator): the sign-in screen suggests the
+  phone (the browser's QR code) or a security key.
+- **The prompt was closed or timed out**: the user can try again, or open **Other ways to sign
+  in** (phone, security key, another browser, account recovery).
+- **The device cannot use this kind of passkey** (for example, no user verification): the same
+  help, explaining why.
+- **The browser has no passkey support at all** (an old browser, or one built into another
+  app): a page that says so and how to switch browser, with a link back to your app. Account
+  recovery by email or phone can start there (it waits 24 hours anyway) and finishes in a
+  supported browser. Recovery codes are not offered there, because using one must be followed
+  right away by creating a passkey.

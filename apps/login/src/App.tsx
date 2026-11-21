@@ -1,62 +1,97 @@
 import {
   browserSupportsWebAuthn,
+  browserSupportsWebAuthnAutofill,
+  platformAuthenticatorIsAvailable,
   startAuthentication,
   startRegistration,
-  WebAuthnError,
+  WebAuthnAbortService,
   type PublicKeyCredentialCreationOptionsJSON,
   type PublicKeyCredentialRequestOptionsJSON,
 } from '@simplewebauthn/browser';
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { ui } from './ui.js';
-import { ApiError, interactionApi, type InteractionApi, type InteractionDetails } from './api.js';
+import { interactionApi, type InteractionApi, type InteractionDetails } from './api.js';
+import { loadProblem, outcome, problem as problemOf, type Problem } from './errors.js';
+import {
+  HELP_TITLES,
+  PasskeyHelp,
+  ProblemPage,
+  rememberApp,
+  rememberedApp,
+  type HelpReason,
+} from './Problems.js';
 
 type Step =
-  'loading' | 'home' | 'signup' | 'add-recovery' | 'recover' | 'consent' | 'done' | 'fatal';
+  'loading' | 'home' | 'signup' | 'add-recovery' | 'recover' | 'consent' | 'help' | 'done';
 type Redirect = { redirectTo: string };
 
 const uid = window.location.pathname.match(/^\/interaction\/([^/]+)/)?.[1];
-
-export function message(err: unknown): string {
-  if (err instanceof ApiError) return err.message;
-  if (
-    err instanceof WebAuthnError ||
-    (err instanceof DOMException && err.name === 'NotAllowedError')
-  ) {
-    return 'The passkey prompt was closed or timed out. Please try again.';
-  }
-  return 'Something went wrong. Please try again.';
-}
+/** No WebAuthn at all: sign-in and sign-up cannot work here, recovery can only start. */
+const webauthn = browserSupportsWebAuthn();
+/** A fresh autofill challenge before the server's 5-minute one expires. */
+const AUTOFILL_REFRESH_MS = 4 * 60 * 1000;
 
 export function App() {
   const api = useMemo(() => (uid ? interactionApi(uid) : null), []);
   const [step, setStep] = useState<Step>('loading');
   const [details, setDetails] = useState<InteractionDetails>();
   const [error, setError] = useState<string>();
+  const [problem, setProblem] = useState<Problem>();
+  const [help, setHelp] = useState<HelpReason>(webauthn ? 'trouble' : 'no-webauthn');
   const [busy, setBusy] = useState(false);
+  /** Passkey autofill (conditional mediation), and whether this device has a built-in authenticator. */
+  const [autofill, setAutofill] = useState(false);
+  const [platform, setPlatform] = useState<boolean>();
 
-  const go = (r: Redirect) => {
+  const go = useCallback((r: Redirect) => {
     setStep('done');
     window.location.assign(r.redirectTo);
-  };
+  }, []);
+
+  /** Shows a failure where it belongs: on the form, as a page, or as passkey help. */
+  const fail = useCallback((err: unknown) => {
+    const o = outcome(err);
+    if (o.show === 'page') setProblem(o.problem);
+    else if (o.show === 'help') {
+      setHelp('not-supported');
+      setStep('help');
+    } else if (o.show === 'inline') {
+      setError(o.requestId ? `${o.message} Support reference: ${o.requestId}` : o.message);
+    }
+  }, []);
 
   /** Runs an action with a busy flag and a single, announced error message. */
-  const run = (action: () => Promise<void>) => async () => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      await action();
-    } catch (err) {
-      setError(message(err));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const run = useCallback(
+    (action: () => Promise<void>) => async () => {
+      setBusy(true);
+      setError(undefined);
+      try {
+        await action();
+      } catch (err) {
+        fail(err);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [fail],
+  );
 
   useEffect(() => {
-    if (!api) {
-      setStep('fatal');
-      return;
-    }
+    if (!webauthn) return;
+    browserSupportsWebAuthnAutofill().then(setAutofill, () => setAutofill(false));
+    platformAuthenticatorIsAvailable().then(setPlatform, () => setPlatform(false));
+  }, []);
+
+  useEffect(() => {
+    if (!api) return;
     // Interactions are single-use: an effect run that was superseded must not act.
     let active = true;
     api
@@ -64,69 +99,86 @@ export function App() {
       .then(async (d) => {
         if (!active) return;
         setDetails(d);
+        rememberApp(d.client);
         if (d.prompt === 'consent') {
           // Already approved (or first-party): the server re-checks before granting.
           if (!d.consent?.required) return go(await api.post<Redirect>('/consent'));
           return setStep('consent');
         }
-        setStep(d.signedUp ? 'add-recovery' : 'home');
+        setStep(d.signedUp ? 'add-recovery' : webauthn ? 'home' : 'help');
       })
       .catch((err: unknown) => {
-        if (!active) return;
-        setError(message(err));
-        setStep('fatal');
+        if (active) setProblem(loadProblem(err));
       });
     return () => {
       active = false;
     };
-  }, [api]);
+  }, [api, go]);
 
-  if (!browserSupportsWebAuthn()) {
+  if (!api) return <ProblemPage problem={problemOf('not_found')} />;
+  if (problem) {
     return (
-      <Card title="Passkeys are not supported">
-        <p className={ui.text}>
-          This browser cannot use passkeys. Please use an up-to-date version of Chrome, Safari, Edge
-          or Firefox.
-        </p>
-      </Card>
+      <ProblemPage
+        problem={problem}
+        app={details?.client ?? rememberedApp()}
+        onRetry={() => window.location.reload()}
+      />
     );
   }
-  if (step === 'loading' || step === 'done') return <Card title="One moment…" />;
-  if (step === 'fatal' || !api || !details) {
-    return (
-      <Card title="This sign-in link has expired">
-        <p className={ui.text}>
-          {error ?? 'Return to the application and start signing in again.'}
-        </p>
-      </Card>
-    );
-  }
+  if (step === 'loading' || step === 'done' || !details) return <Card title="One moment…" />;
 
-  const appName = details.client.name;
+  const app = details.client;
   const props = { api, busy, run, go, error };
+  const home = () => {
+    setError(undefined);
+    setStep(webauthn ? 'home' : 'help');
+  };
+  const recover = () => {
+    setError(undefined);
+    setStep('recover');
+  };
 
   return (
-    <Card title={titles[step](appName)} subtitle={details.client.organization}>
+    <Card
+      title={step === 'help' ? HELP_TITLES[help] : titles[step](app.name)}
+      subtitle={app.organization}
+    >
       {step === 'home' && (
-        <Home {...props} onSignup={() => setStep('signup')} onRecover={() => setStep('recover')} />
-      )}
-      {step === 'signup' && (
-        <Signup
+        <Home
           {...props}
-          onBack={() => setStep('home')}
-          onCreated={() => setStep('add-recovery')}
+          fail={fail}
+          autofill={autofill}
+          platform={platform}
+          onSignup={() => setStep('signup')}
+          onRecover={recover}
+          onHelp={() => {
+            setError(undefined);
+            setHelp('trouble');
+            setStep('help');
+          }}
         />
       )}
+      {step === 'help' && (
+        <PasskeyHelp
+          reason={help}
+          app={app}
+          onRetry={webauthn ? home : undefined}
+          onRecover={recover}
+        />
+      )}
+      {step === 'signup' && (
+        <Signup {...props} onBack={home} onCreated={() => setStep('add-recovery')} />
+      )}
       {step === 'add-recovery' && <AddRecovery {...props} />}
-      {step === 'recover' && <Recover {...props} onBack={() => setStep('home')} />}
+      {step === 'recover' && <Recover {...props} canEnroll={webauthn} onBack={home} />}
       {step === 'consent' && (
-        <Consent {...props} appName={appName} scopes={details.consent!.scopes} />
+        <Consent {...props} appName={app.name} scopes={details.consent!.scopes} />
       )}
     </Card>
   );
 }
 
-const titles: Record<Exclude<Step, 'loading' | 'done' | 'fatal'>, (app: string) => string> = {
+const titles: Record<Exclude<Step, 'loading' | 'done' | 'help'>, (app: string) => string> = {
   home: (app) => `Sign in to ${app}`,
   signup: () => 'Create your account',
   'add-recovery': () => 'Add a recovery method',
@@ -177,27 +229,121 @@ interface StepProps {
   go: (r: Redirect) => void;
 }
 
+/**
+ * Sign-in. Where the browser supports it, a passkey request with conditional mediation stays
+ * open in the background so the browser lists the user's passkeys in the autofill dropdown of
+ * the passkey field. "Continue with a passkey" aborts it before opening the browser's prompt,
+ * and it is reopened when that prompt fails, so only one request is ever live. The server
+ * keeps one single-use challenge per kind of request (`mediation: 'conditional'`), so neither
+ * overwrites the other's.
+ */
 function Home({
   api,
   busy,
   error,
   run,
   go,
+  fail,
+  autofill,
+  platform,
   onSignup,
   onRecover,
-}: StepProps & { onSignup: () => void; onRecover: () => void }) {
+  onHelp,
+}: StepProps & {
+  fail: (err: unknown) => void;
+  autofill: boolean;
+  platform?: boolean;
+  onSignup: () => void;
+  onRecover: () => void;
+  onHelp: () => void;
+}) {
+  /** The explicit prompt is open (or about to be): the autofill request must not start. */
+  const explicit = useRef(false);
+  /** Bumped to reopen the autofill request. */
+  const [round, setRound] = useState(0);
+
+  useEffect(() => {
+    if (!autofill) return;
+    let active = true;
+    const refresh = setTimeout(() => setRound((r) => r + 1), AUTOFILL_REFRESH_MS);
+    (async () => {
+      const optionsJSON = await api.post<PublicKeyCredentialRequestOptionsJSON>('/login/options', {
+        mediation: 'conditional',
+      });
+      if (!active || explicit.current) return;
+      const credential = await startAuthentication({ optionsJSON, useBrowserAutofill: true });
+      if (!active) return;
+      clearTimeout(refresh);
+      await run(async () =>
+        go(await api.post<Redirect>('/login/verify', { credential, mediation: 'conditional' })),
+      )();
+      // Still here: verification failed and the message is shown. Offer autofill again.
+      if (active) setRound((r) => r + 1);
+    })().catch((err: unknown) => {
+      // A background request: interrupt the user only if the whole sign-in has ended.
+      if (active && outcome(err).show === 'page') fail(err);
+    });
+    return () => {
+      active = false;
+      clearTimeout(refresh);
+      WebAuthnAbortService.cancelCeremony();
+    };
+  }, [api, autofill, round, run, go, fail]);
+
   const signIn = run(async () => {
-    const optionsJSON = await api.post<PublicKeyCredentialRequestOptionsJSON>('/login/options');
-    const credential = await startAuthentication({ optionsJSON });
-    go(await api.post<Redirect>('/login/verify', { credential }));
+    explicit.current = true;
+    // Closes the autofill request now, before the prompt's challenge is fetched.
+    WebAuthnAbortService.cancelCeremony();
+    try {
+      const optionsJSON = await api.post<PublicKeyCredentialRequestOptionsJSON>('/login/options');
+      const credential = await startAuthentication({ optionsJSON });
+      go(await api.post<Redirect>('/login/verify', { credential }));
+    } catch (err) {
+      explicit.current = false;
+      setRound((r) => r + 1);
+      throw err;
+    }
   });
   const cancel = run(async () => go(await api.post<Redirect>('/abort')));
   return (
     <>
-      <button className={ui.primary} onClick={signIn} disabled={busy} autoFocus>
-        Sign in with a passkey
+      {autofill && (
+        <form
+          className={ui.form}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void signIn();
+          }}
+        >
+          <label className={ui.label}>
+            Passkey
+            <input
+              className={ui.input}
+              name="username"
+              autoComplete="username webauthn"
+              placeholder="Choose a saved passkey"
+              spellCheck={false}
+              disabled={busy}
+              autoFocus
+            />
+          </label>
+        </form>
+      )}
+      <button className={ui.primary} onClick={signIn} disabled={busy} autoFocus={!autofill}>
+        Continue with a passkey
       </button>
+      {platform === false && (
+        <p className={ui.hint}>
+          No passkey on this device? Use the one on your phone: the browser shows a QR code to scan.
+          A security key works too.
+        </p>
+      )}
       <ErrorText error={error} />
+      {error && (
+        <button className={ui.link} onClick={onHelp} disabled={busy}>
+          Other ways to sign in
+        </button>
+      )}
       <button className={ui.secondary} onClick={onSignup} disabled={busy}>
         Create an account
       </button>
@@ -437,13 +583,23 @@ type RecoveryResult =
 /**
  * Recovery code: immediate. Email/phone: the first confirmed code starts a 24-hour wait;
  * confirming again after it ends lets the user continue. Either way the user must then
- * create a new passkey before signing in.
+ * create a new passkey before signing in. Without WebAuthn (`canEnroll` false) only the
+ * email/phone wait can start here; recovery codes are not offered, as using one would spend it.
  */
-function Recover({ api, busy, error, run, go, onBack }: StepProps & { onBack: () => void }) {
+function Recover({
+  api,
+  busy,
+  error,
+  run,
+  go,
+  canEnroll,
+  onBack,
+}: StepProps & { canEnroll: boolean; onBack: () => void }) {
   const [mode, setMode] = useState<'contact' | 'code'>('contact');
   const [code, setCode] = useState('');
   const [pendingUntil, setPendingUntil] = useState<string>();
   const [granted, setGranted] = useState(false);
+  const [needsBrowser, setNeedsBrowser] = useState(false);
 
   const enroll = async (optionsJSON: PublicKeyCredentialCreationOptionsJSON) => {
     setGranted(true);
@@ -452,6 +608,7 @@ function Recover({ api, busy, error, run, go, onBack }: StepProps & { onBack: ()
   };
   const handle = async (r: RecoveryResult) => {
     if (r.status === 'pending') setPendingUntil(r.availableAt);
+    else if (!canEnroll) setNeedsBrowser(true);
     else await enroll(r.options);
   };
   const send = async (target: { type: 'EMAIL' | 'PHONE'; value: string }) => {
@@ -488,6 +645,21 @@ function Recover({ api, busy, error, run, go, onBack }: StepProps & { onBack: ()
         </p>
         <button className={ui.secondary} onClick={onBack}>
           Back to sign in
+        </button>
+      </>
+    );
+  }
+  if (needsBrowser) {
+    return (
+      <>
+        <p className={ui.text} role="status">
+          <strong>You&rsquo;re verified,</strong> but this browser can&rsquo;t create the new
+          passkey that finishes recovery. Open the app in an up-to-date Chrome, Safari, Edge or
+          Firefox, choose &ldquo;Lost your passkey?&rdquo; and confirm a new code there. Your
+          recovery stays ready.
+        </p>
+        <button className={ui.secondary} onClick={onBack}>
+          Back
         </button>
       </>
     );
@@ -544,12 +716,20 @@ function Recover({ api, busy, error, run, go, onBack }: StepProps & { onBack: ()
           <ErrorText error={error} />
         </form>
       )}
+      {!canEnroll && (
+        <p className={ui.hint}>
+          Have recovery codes? Use one in a browser that supports passkeys: you create a new passkey
+          right after.
+        </p>
+      )}
       <div className={ui.links}>
-        <button className={ui.link} onClick={() => setMode(mode === 'code' ? 'contact' : 'code')}>
-          {mode === 'code' ? 'Use email or phone instead' : 'Use a recovery code'}
-        </button>
+        {canEnroll && (
+          <button className={ui.link} onClick={() => setMode(mode === 'code' ? 'contact' : 'code')}>
+            {mode === 'code' ? 'Use email or phone instead' : 'Use a recovery code'}
+          </button>
+        )}
         <button className={ui.link} onClick={onBack}>
-          Back to sign in
+          {canEnroll ? 'Back to sign in' : 'Back'}
         </button>
       </div>
     </>
