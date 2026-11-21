@@ -20,12 +20,12 @@
     {
       "name": "me",
       "x-displayName": "Current user",
-      "description": "The signed-in user: profile, passkeys, recovery methods, recovery codes, consents and sessions."
+      "description": "The signed-in user: profile, passkeys, recovery methods, recovery codes, consents, sessions, data export and account deletion."
     },
     {
       "name": "organizations",
       "x-displayName": "Organizations",
-      "description": "Create organizations and read their users and audit log."
+      "description": "Create, rename, export and delete organizations; search, sign out, block and remove their end users; read the audit log."
     },
     {
       "name": "applications",
@@ -520,6 +520,98 @@
               {
                 "code": "unauthenticated",
                 "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me.deleteAccount",
+        "summary": "Delete my account",
+        "description": "Deletes the global Authora identity (ADR 0010) with its passkeys, recovery methods, recovery codes and requests, consents, memberships and organization records, and every session, grant, token and code. Portal tokens stop working and every verified email is told. Refused while the user is the only owner of an organization. Cannot be undone.",
+        "x-required-role": null,
+        "x-step-up": "always",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts MeController.deleteAccount",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccountRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "description": "`validation_failed`: The body is invalid; `details` lists the fields.",
+            "x-error-codes": [
+              {
+                "code": "validation_failed",
+                "description": "The body is invalid; `details` lists the fields."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: Verify with a passkey (POST /v1/me/step-up), then retry.",
+            "x-error-codes": [
+              {
+                "code": "step_up_required",
+                "description": "Verify with a passkey (POST /v1/me/step-up), then retry."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`last_owner`: The user is the only owner of an organization; `details.organizations` names them.",
+            "x-error-codes": [
+              {
+                "code": "last_owner",
+                "description": "The user is the only owner of an organization; `details.organizations` names them."
               }
             ],
             "content": {
@@ -1504,13 +1596,13 @@
         "tags": [
           "me"
         ],
-        "operationId": "me.sessions",
-        "summary": "List sign-in sessions",
-        "description": "Sessions at the auth domain with the applications each one is signed in to.",
+        "operationId": "me.sessionList",
+        "summary": "List sessions and devices",
+        "description": "Sessions at the auth domain, most recently active first, with the browser that last used each one and the applications it is signed in to. `current` marks the session of this portal sign-in.",
         "x-required-role": null,
         "x-step-up": "never",
         "x-rate-limited": false,
-        "x-source": "apps/api/src/modules/management/management.controllers.ts MeController.sessions",
+        "x-source": "apps/api/src/modules/management/management.controllers.ts MeController.sessionList",
         "parameters": [],
         "responses": {
           "200": {
@@ -1593,6 +1685,124 @@
               {
                 "code": "not_found",
                 "description": "No such session."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/sessions/sign-out-others": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me.signOutOthers",
+        "summary": "Sign out everywhere else",
+        "description": "Ends every other session with every grant and token not issued through the current one, revokes the user’s other portal tokens, and notifies the user’s verified contacts.",
+        "x-required-role": null,
+        "x-step-up": "always",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts MeController.signOutOthers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionsSignedOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: Verify with a passkey (POST /v1/me/step-up), then retry.",
+            "x-error-codes": [
+              {
+                "code": "step_up_required",
+                "description": "Verify with a passkey (POST /v1/me/step-up), then retry."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/export": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me.exportData",
+        "summary": "Download my data",
+        "description": "Everything Authora stores about the account as one JSON download (`content-disposition: attachment`): profile, passkeys, recovery methods, recovery-code counts, recovery requests, memberships, each organization’s subject and block state, consents, sessions, and the user’s own audit trail. No public keys or hashes. At most 5 per hour. The body is streamed: a download cut short is not valid JSON.",
+        "x-required-role": null,
+        "x-step-up": "never",
+        "x-rate-limited": true,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts MeController.exportData",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountExport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`: Too many attempts; wait and retry.",
+            "x-error-codes": [
+              {
+                "code": "rate_limited",
+                "description": "Too many attempts; wait and retry."
               }
             ],
             "content": {
@@ -1742,20 +1952,18 @@
             }
           }
         }
-      }
-    },
-    "/v1/organizations/{orgId}/users": {
-      "get": {
+      },
+      "patch": {
         "tags": [
           "organizations"
         ],
-        "operationId": "organizations.users",
-        "summary": "List end users",
-        "description": "Users who signed in to the organization’s apps, most recently seen first (up to 200).",
-        "x-required-role": "MEMBER",
+        "operationId": "organizations.rename",
+        "summary": "Rename an organization",
+        "description": "Changes the display name; the slug stays.",
+        "x-required-role": "ADMIN",
         "x-step-up": "never",
         "x-rate-limited": false,
-        "x-source": "apps/api/src/modules/management/management.controllers.ts OrganizationsController.users",
+        "x-source": "apps/api/src/modules/management/management.controllers.ts OrganizationsController.rename",
         "parameters": [
           {
             "name": "orgId",
@@ -1767,16 +1975,39 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameOrganizationRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/OrganizationUser"
-                  }
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: The body is invalid; `details` lists the fields.",
+            "x-error-codes": [
+              {
+                "code": "validation_failed",
+                "description": "The body is invalid; `details` lists the fields."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -1797,12 +2028,243 @@
               }
             }
           },
+          "403": {
+            "description": "`forbidden`: Requires ADMIN or OWNER.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires ADMIN or OWNER."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed).",
             "x-error-codes": [
               {
                 "code": "not_found",
                 "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.remove",
+        "summary": "Delete an organization",
+        "description": "`confirmName` must be the organization’s exact current name. In one transaction, revokes every grant, token and code issued to its apps, then deletes its applications and API resources (with their consents), domains, invitations, memberships and end-user records. Users’ Authora identities and sessions stay, and so does the audit log. Cannot be undone.",
+        "x-required-role": "OWNER",
+        "x-step-up": "always",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts OrganizationsController.remove",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteOrganizationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "description": "`validation_failed`: The body is invalid; `details` lists the fields. `validation_failed`: Also: `confirmName` is not the organization’s name.",
+            "x-error-codes": [
+              {
+                "code": "validation_failed",
+                "description": "The body is invalid; `details` lists the fields."
+              },
+              {
+                "code": "validation_failed",
+                "description": "Also: `confirmName` is not the organization’s name."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Requires OWNER. `step_up_required`: Verify with a passkey (POST /v1/me/step-up), then retry. `forbidden`: Also: the platform organization cannot be deleted.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires OWNER."
+              },
+              {
+                "code": "step_up_required",
+                "description": "Verify with a passkey (POST /v1/me/step-up), then retry."
+              },
+              {
+                "code": "forbidden",
+                "description": "Also: the platform organization cannot be deleted."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed).",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{orgId}/export": {
+      "get": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.export",
+        "summary": "Export an organization",
+        "description": "One JSON download (`content-disposition: attachment`): applications (without secrets), members, pending invitations, domains, end users by subject, and the whole audit log with actors shown as their pairwise subject, never a global id. At most 10 per hour per organization. The body is streamed: a download cut short is not valid JSON.",
+        "x-required-role": "ADMIN",
+        "x-step-up": "never",
+        "x-rate-limited": true,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts OrganizationsController.export",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationExport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Requires ADMIN or OWNER.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires ADMIN or OWNER."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed).",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`: Too many attempts; wait and retry.",
+            "x-error-codes": [
+              {
+                "code": "rate_limited",
+                "description": "Too many attempts; wait and retry."
               }
             ],
             "content": {
@@ -1836,6 +2298,16 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Return events strictly older than this time.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
             }
           }
         ],
@@ -2616,6 +3088,640 @@
               {
                 "code": "rate_limited",
                 "description": "Too many attempts; wait and retry."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{orgId}/users": {
+      "get": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.listUser",
+        "summary": "Search end users",
+        "description": "Users who signed in to the organization’s apps, by pairwise subject, most recently seen first. `email` is shown and searched only while the user consents to `email` for one of the organization’s apps. Page with `limit` and `offset`.",
+        "x-required-role": "MEMBER",
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/org-user.controllers.ts OrgUsersController.list",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Start of a subject, or part of the email (case-insensitive). At most 254 characters.",
+            "schema": {
+              "type": "string",
+              "maxLength": 254
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "`blocked`: blocked by this organization; `active`: not blocked.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "blocked"
+              ]
+            }
+          },
+          {
+            "name": "createdFrom",
+            "in": "query",
+            "required": false,
+            "description": "First sign-in at or after this time.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "createdTo",
+            "in": "query",
+            "required": false,
+            "description": "First sign-in at or before this time.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "lastSeenFrom",
+            "in": "query",
+            "required": false,
+            "description": "Last sign-in at or after this time.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "lastSeenTo",
+            "in": "query",
+            "required": false,
+            "description": "Last sign-in at or before this time.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size, 1–100 (default 50).",
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Users to skip, 0–100000 (default 0): the previous `nextOffset`.",
+            "schema": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationUserPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: The query is invalid; `details` lists the parameters.",
+            "x-error-codes": [
+              {
+                "code": "validation_failed",
+                "description": "The query is invalid; `details` lists the parameters."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed).",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{orgId}/users/{sub}": {
+      "get": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.getUser",
+        "summary": "Get an end user",
+        "description": "One user by pairwise subject: block state, email, the organization’s apps they consented to or hold grants for, and their last 20 sign-ins to those apps, newest first. Sign-ins include `ip` and `userAgent` only for ADMIN and OWNER.",
+        "x-required-role": "MEMBER",
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/org-user.controllers.ts OrgUsersController.get",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sub",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationUserDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed). `not_found`: No such user in this organization.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              },
+              {
+                "code": "not_found",
+                "description": "No such user in this organization."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.removeUser",
+        "summary": "Remove a user from the organization",
+        "description": "Signs the user out of the organization’s apps, deletes their consents to them, and blocks them (unblock reverses the block). Not a deletion: the user’s Authora identity and other organizations are untouched.",
+        "x-required-role": "ADMIN",
+        "x-step-up": "always",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/org-user.controllers.ts OrgUsersController.remove",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sub",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Requires ADMIN or OWNER. `step_up_required`: Verify with a passkey (POST /v1/me/step-up), then retry.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires ADMIN or OWNER."
+              },
+              {
+                "code": "step_up_required",
+                "description": "Verify with a passkey (POST /v1/me/step-up), then retry."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed). `not_found`: No such user in this organization.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              },
+              {
+                "code": "not_found",
+                "description": "No such user in this organization."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{orgId}/users/{sub}/revoke": {
+      "post": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.revokeUser",
+        "summary": "Sign a user out",
+        "description": "Deletes the user’s grants for the organization’s apps with every token and code issued under them, and removes those apps from the user’s sessions. The sessions stay: they are the user’s single sign-on across organizations. An unknown subject is 404 before step-up is asked for.",
+        "x-required-role": "ADMIN",
+        "x-step-up": "always",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/org-user.controllers.ts OrgUsersController.revoke",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sub",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRevoked"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Requires ADMIN or OWNER. `step_up_required`: Verify with a passkey (POST /v1/me/step-up), then retry.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires ADMIN or OWNER."
+              },
+              {
+                "code": "step_up_required",
+                "description": "Verify with a passkey (POST /v1/me/step-up), then retry."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed). `not_found`: No such user in this organization.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              },
+              {
+                "code": "not_found",
+                "description": "No such user in this organization."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{orgId}/users/{sub}/block": {
+      "post": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.blockUser",
+        "summary": "Block a user",
+        "description": "The organization’s apps refuse the user (hosted login answers `access_blocked`; refresh, code exchange and UserInfo fail), and the user is signed out of them as by revoke. Other organizations are not affected. Blocking again keeps the original `blockedAt`.",
+        "x-required-role": "ADMIN",
+        "x-step-up": "always",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/org-user.controllers.ts OrgUsersController.block",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sub",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Requires ADMIN or OWNER. `step_up_required`: Verify with a passkey (POST /v1/me/step-up), then retry.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires ADMIN or OWNER."
+              },
+              {
+                "code": "step_up_required",
+                "description": "Verify with a passkey (POST /v1/me/step-up), then retry."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed). `not_found`: No such user in this organization.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              },
+              {
+                "code": "not_found",
+                "description": "No such user in this organization."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{orgId}/users/{sub}/unblock": {
+      "post": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.unblockUser",
+        "summary": "Unblock a user",
+        "description": "The user can sign in to the organization’s apps again. Consents deleted by removing the user are not restored.",
+        "x-required-role": "ADMIN",
+        "x-step-up": "always",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/org-user.controllers.ts OrgUsersController.unblock",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sub",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Requires ADMIN or OWNER. `step_up_required`: Verify with a passkey (POST /v1/me/step-up), then retry.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires ADMIN or OWNER."
+              },
+              {
+                "code": "step_up_required",
+                "description": "Verify with a passkey (POST /v1/me/step-up), then retry."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed). `not_found`: No such user in this organization.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              },
+              {
+                "code": "not_found",
+                "description": "No such user in this organization."
               }
             ],
             "content": {
@@ -3440,6 +4546,390 @@
           "token"
         ]
       },
+      "AccountExport": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "const": "authora.account-export.v1"
+          },
+          "exportedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "account": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "displayName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "id",
+              "displayName",
+              "createdAt"
+            ],
+            "additionalProperties": false
+          },
+          "passkeys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "deviceType": {
+                  "type": "string",
+                  "enum": [
+                    "singleDevice",
+                    "multiDevice"
+                  ]
+                },
+                "backedUp": {
+                  "type": "boolean"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "lastUsedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "revokedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "deviceType",
+                "backedUp",
+                "createdAt",
+                "lastUsedAt",
+                "revokedAt"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Including removed ones; never the public keys."
+          },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "EMAIL",
+                    "PHONE"
+                  ]
+                },
+                "value": {
+                  "type": "string",
+                  "description": "Lower-cased email or E.164 phone number."
+                },
+                "verifiedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "type",
+                "value",
+                "verifiedAt",
+                "createdAt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "recoveryCodes": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "remaining": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "generatedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "total",
+              "remaining",
+              "generatedAt"
+            ],
+            "additionalProperties": false
+          },
+          "recoveryRequests": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "channel": {
+                  "type": "string",
+                  "enum": [
+                    "EMAIL",
+                    "PHONE"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "availableAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "completedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "cancelledAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "cancelReason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "channel",
+                "createdAt",
+                "availableAt",
+                "expiresAt",
+                "completedAt",
+                "cancelledAt",
+                "cancelReason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "memberships": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "organization": {
+                  "type": "string",
+                  "description": "Name."
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "OWNER",
+                    "ADMIN",
+                    "MEMBER"
+                  ]
+                },
+                "joinedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "organization",
+                "role",
+                "joinedAt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "organizations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "subject": {
+                  "type": "string",
+                  "description": "Pairwise `sub` in this organization's apps."
+                },
+                "firstSeenAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "lastSeenAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "blockedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Set while the organization blocks the user."
+                },
+                "organization": {
+                  "type": "string",
+                  "description": "Name."
+                }
+              },
+              "required": [
+                "subject",
+                "firstSeenAt",
+                "lastSeenAt",
+                "blockedAt",
+                "organization"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The identifier (`sub`) each organization’s apps know the user by."
+          },
+          "consents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Consent"
+            }
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Session"
+            },
+            "description": "`current` is always false here."
+          },
+          "activity": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "occurredAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "For example application.created, domain.verified."
+                },
+                "outcome": {
+                  "type": "string",
+                  "enum": [
+                    "SUCCESS",
+                    "FAILURE",
+                    "DENIED"
+                  ]
+                },
+                "ip": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "userAgent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "occurredAt",
+                "action",
+                "outcome",
+                "ip",
+                "userAgent"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Events the user performed, oldest first (streamed last)."
+          }
+        },
+        "required": [
+          "format",
+          "exportedAt",
+          "account",
+          "passkeys",
+          "contacts",
+          "recoveryCodes",
+          "recoveryRequests",
+          "memberships",
+          "organizations",
+          "consents",
+          "sessions",
+          "activity"
+        ],
+        "additionalProperties": false
+      },
       "AddDomainRequest": {
         "type": "object",
         "properties": {
@@ -3687,7 +5177,8 @@
             "type": "string",
             "enum": [
               "SUCCESS",
-              "FAILURE"
+              "FAILURE",
+              "DENIED"
             ]
           },
           "targetType": {
@@ -3902,6 +5393,30 @@
           "name"
         ]
       },
+      "DeleteAccountRequest": {
+        "type": "object",
+        "properties": {
+          "confirm": {
+            "type": "string",
+            "const": "DELETE"
+          }
+        },
+        "required": [
+          "confirm"
+        ]
+      },
+      "DeleteOrganizationRequest": {
+        "type": "object",
+        "properties": {
+          "confirmName": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "confirmName"
+        ]
+      },
       "Domain": {
         "type": "object",
         "properties": {
@@ -3998,6 +5513,8 @@
                   "step_up_required",
                   "recovery_code_invalid",
                   "domain_verification_failed",
+                  "access_blocked",
+                  "last_owner",
                   "internal_error"
                 ],
                 "description": "Stable, machine-readable; safe to branch on."
@@ -4010,7 +5527,7 @@
                 "type": "string"
               },
               "details": {
-                "description": "validation_failed: field errors."
+                "description": "validation_failed: field errors. last_owner: `organizations`, the names of the organizations the user is the only owner of."
               }
             },
             "required": [
@@ -4319,6 +5836,187 @@
         ],
         "additionalProperties": false
       },
+      "OrganizationExport": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "const": "authora.organization-export.v1"
+          },
+          "exportedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "organization": {
+            "$ref": "#/components/schemas/Organization"
+          },
+          "applications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Application"
+            },
+            "description": "Without secrets or their hashes."
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            }
+          },
+          "invitations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Invitation"
+            },
+            "description": "Pending invitations."
+          },
+          "domains": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Domain"
+            }
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "subject": {
+                  "type": "string",
+                  "description": "Pairwise `sub` in this organization's apps."
+                },
+                "firstSeenAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "lastSeenAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "blockedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Set while the organization blocks the user."
+                }
+              },
+              "required": [
+                "subject",
+                "firstSeenAt",
+                "lastSeenAt",
+                "blockedAt"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Oldest first."
+          },
+          "auditEvents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "occurredAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "For example application.created, domain.verified."
+                },
+                "outcome": {
+                  "type": "string",
+                  "enum": [
+                    "SUCCESS",
+                    "FAILURE",
+                    "DENIED"
+                  ]
+                },
+                "targetType": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "targetId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ip": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "userAgent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "requestId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "metadata": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                },
+                "actor": {
+                  "description": "The actor’s pairwise subject for this organization, never a global id.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "occurredAt",
+                "action",
+                "outcome",
+                "targetType",
+                "targetId",
+                "ip",
+                "userAgent",
+                "requestId",
+                "metadata",
+                "actor"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The whole audit log, oldest first (streamed last)."
+          }
+        },
+        "required": [
+          "format",
+          "exportedAt",
+          "organization",
+          "applications",
+          "members",
+          "invitations",
+          "domains",
+          "users",
+          "auditEvents"
+        ],
+        "additionalProperties": false
+      },
       "OrganizationUser": {
         "type": "object",
         "properties": {
@@ -4333,12 +6031,213 @@
           "lastSeenAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "blockedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set while the organization blocks the user."
+          },
+          "email": {
+            "description": "The email the apps receive (first verified), only while the user consents to `email` for one of the organization’s apps.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "subject",
           "firstSeenAt",
-          "lastSeenAt"
+          "lastSeenAt",
+          "blockedAt",
+          "email"
+        ],
+        "additionalProperties": false
+      },
+      "OrganizationUserDetail": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string",
+            "description": "Pairwise `sub` in this organization's apps."
+          },
+          "firstSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "blockedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set while the organization blocks the user."
+          },
+          "email": {
+            "description": "The email the apps receive (first verified), only while the user consents to `email` for one of the organization’s apps.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "applications": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "clientId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "scopes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Consented scopes; empty without one."
+                },
+                "consentedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Last change of the consent."
+                },
+                "activeGrants": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Unexpired grants."
+                }
+              },
+              "required": [
+                "clientId",
+                "name",
+                "scopes",
+                "consentedAt",
+                "activeGrants"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The organization’s apps the user has consented to or holds an unexpired grant for."
+          },
+          "recentSignIns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "occurredAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "auth.passkey_login, auth.signup_login, auth.recovery_login, or auth.blocked (refused)."
+                },
+                "outcome": {
+                  "type": "string",
+                  "enum": [
+                    "SUCCESS",
+                    "FAILURE",
+                    "DENIED"
+                  ]
+                },
+                "ip": {
+                  "description": "Present only for ADMIN and OWNER: personal data.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "userAgent": {
+                  "description": "Present only for ADMIN and OWNER: personal data.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "clientId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "occurredAt",
+                "action",
+                "outcome",
+                "clientId"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The last 20 hosted-login sign-ins to the organization’s apps."
+          }
+        },
+        "required": [
+          "subject",
+          "firstSeenAt",
+          "lastSeenAt",
+          "blockedAt",
+          "email",
+          "applications",
+          "recentSignIns"
+        ],
+        "additionalProperties": false
+      },
+      "OrganizationUserPage": {
+        "type": "object",
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganizationUser"
+            }
+          },
+          "nextOffset": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pass as `offset` for the next page; null on the last page."
+          }
+        },
+        "required": [
+          "users",
+          "nextOffset"
         ],
         "additionalProperties": false
       },
@@ -4477,6 +6376,19 @@
         ],
         "additionalProperties": false
       },
+      "RenameOrganizationRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
       "RenamePasskeyRequest": {
         "type": "object",
         "properties": {
@@ -4507,7 +6419,12 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "string"
+            "type": "string",
+            "description": "The session’s uid (never the session cookie’s value)."
+          },
+          "current": {
+            "type": "boolean",
+            "description": "The session this portal sign-in belongs to."
           },
           "signedInAt": {
             "anyOf": [
@@ -4520,9 +6437,34 @@
               }
             ]
           },
+          "lastActiveAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last authorization or token issued through it; else `signedInAt`."
+          },
           "expiresAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "userAgent": {
+            "description": "Browser that last used the session.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ip": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "applications": {
             "type": "array",
@@ -4534,9 +6476,28 @@
         },
         "required": [
           "id",
+          "current",
           "signedInAt",
+          "lastActiveAt",
           "expiresAt",
+          "userAgent",
+          "ip",
           "applications"
+        ],
+        "additionalProperties": false
+      },
+      "SessionsSignedOut": {
+        "type": "object",
+        "properties": {
+          "revoked": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Records deleted: sessions, grants, tokens and codes."
+          }
+        },
+        "required": [
+          "revoked"
         ],
         "additionalProperties": false
       },
@@ -4734,6 +6695,21 @@
             }
           }
         }
+      },
+      "UserRevoked": {
+        "type": "object",
+        "properties": {
+          "revokedGrants": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Grants deleted, each with its tokens and codes."
+          }
+        },
+        "required": [
+          "revokedGrants"
+        ],
+        "additionalProperties": false
       }
     }
   }

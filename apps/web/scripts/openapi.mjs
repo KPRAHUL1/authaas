@@ -34,18 +34,22 @@ const TAGS = {
   DomainsController: 'domains',
   TeamController: 'team',
   InvitationsController: 'team',
+  OrgUsersController: 'organizations',
 };
+/** operationId is `tag.method`: a suffix for controllers whose method names collide in a tag. */
+const OPERATION_SUFFIX = { OrgUsersController: 'User' };
 const TAG_INFO = [
   {
     name: 'me',
     'x-displayName': 'Current user',
     description:
-      'The signed-in user: profile, passkeys, recovery methods, recovery codes, consents and sessions.',
+      'The signed-in user: profile, passkeys, recovery methods, recovery codes, consents, sessions, data export and account deletion.',
   },
   {
     name: 'organizations',
     'x-displayName': 'Organizations',
-    description: 'Create organizations and read their users and audit log.',
+    description:
+      'Create, rename, export and delete organizations; search, sign out, block and remove their end users; read the audit log.',
   },
   {
     name: 'applications',
@@ -81,47 +85,66 @@ function readRoutes() {
       const body = src.slice(c.index + c[0].length, classes[i + 1]?.index ?? src.length);
       if (!(className in TAGS)) throw new Error(`${file}: no tag for ${className} (TAGS)`);
       const classGuards = decorator(classDecorators, 'UseGuards').join(',');
-      // A route: a run of decorators containing an HTTP verb, then the method.
+      // A route: a run of decorators containing an HTTP verb, then the method. Parameters may
+      // contain one level of parentheses (`@Req() req`).
       const methods = [
         ...body.matchAll(
-          /((?:[ \t]*@\w+\([^)]*\)[ \t]*\n)+)[ \t]*(?:async\s+)?(\w+)\(([^)]*)\)[^{]*\{/g,
+          /((?:[ \t]*@\w+\([^)]*\)[ \t]*\n)+)[ \t]*(?:async\s+)?(\w+)\(((?:[^()]|\([^()]*\))*)\)[^{]*\{/g,
         ),
       ].filter((m) => /@(Get|Post|Patch|Put|Delete)\(/.test(m[1]));
-      methods.forEach((m, j) => {
+      // Private helpers: a route calling `this.helper(` gets the helper's checks too.
+      const privates = [...body.matchAll(/^[ \t]*private\s+(?:async\s+)?(\w+)\(/gm)];
+      const bounds = [...methods, ...privates].map((x) => x.index).sort((a, b) => a - b);
+      const until = (from) => bounds.find((b) => b > from) ?? body.length;
+      const helpers = Object.fromEntries(
+        privates.map((p) => [p[1], body.slice(p.index, until(p.index))]),
+      );
+      const calls = (line, needle) =>
+        line.includes(needle) ||
+        [...line.matchAll(/this\.(\w+)\(/g)].some(([, h]) => helpers[h]?.includes(needle));
+
+      // Step-up: `this.stepUp.require(...)` in the handler (or a helper it calls); "conditional"
+      // when inside an `if`.
+      const stepUpOf = (code) => {
+        const lines = code.split('\n');
+        const line = lines.find((l) => calls(l, 'stepUp.require('));
+        if (!line) return 'never';
+        const first = lines.find((l) => l.trim());
+        const indent = (l) => l.match(/^\s*/)[0].length;
+        if (/\bif\s*\(/.test(line) || indent(line) > indent(first)) return 'conditional';
+        if (line.includes('stepUp.require(')) return 'always';
+        const helper = [...line.matchAll(/this\.(\w+)\(/g)].find(([, h]) =>
+          helpers[h]?.includes('stepUp.require('),
+        )[1];
+        return stepUpOf(helpers[helper].replace(/^[^{]*\{/, ''));
+      };
+
+      methods.forEach((m) => {
         const decorators = m[1];
         const start = m.index + m[0].length;
-        const code = body.slice(start, methods[j + 1]?.index ?? body.length);
+        const code = body.slice(start, until(m.index));
         const [, verb, arg] = decorators.match(/@(Get|Post|Patch|Put|Delete)\(([^)]*)\)/);
         const path = `/${[base, str(arg)].filter(Boolean).join('/')}`.replace(/:(\w+)/g, '{$1}');
         const method = verb.toLowerCase();
         const guards = `${classGuards},${decorator(decorators, 'UseGuards').join(',')}`;
         const httpCode = decorator(decorators, 'HttpCode')[0];
 
-        // Step-up: `this.stepUp.require(...)` in the handler; "conditional" when inside an `if`.
-        const stepUpLine = code.split('\n').find((l) => l.includes('stepUp.require('));
-        let stepUp = 'never';
-        if (stepUpLine) {
-          const first = code.split('\n').find((l) => l.trim());
-          const indent = (l) => l.match(/^\s*/)[0].length;
-          stepUp =
-            /\bif\s*\(/.test(stepUpLine) || indent(stepUpLine) > indent(first)
-              ? 'conditional'
-              : 'always';
-        }
-
         routes.push({
           key: `${verb.toUpperCase()} ${path}`,
           source: `${relative(repo, join(CONTROLLERS, file)).replace(/\\/g, '/')} ${className}.${m[2]}`,
           tag: TAGS[className],
+          operation: `${m[2]}${OPERATION_SUFFIX[className] ?? ''}`,
           method,
           path,
           status: Number(httpCode ?? (method === 'post' ? 201 : 200)),
           role: str(decorator(decorators, 'RequireRole')[0]) || null,
           orgScoped: guards.includes('OrgMemberGuard'),
-          stepUp,
-          rateLimited: code.includes('limiter.consume('),
-          body: code.match(/parse\((\w+),\s*body\)/)?.[1] ?? null,
+          stepUp: stepUpOf(code),
+          rateLimited: code.split('\n').some((l) => calls(l, 'limiter.consume(')),
+          body: code.match(/parse\((\w+),\s*body\b/)?.[1] ?? null,
+          // Named `@Query('x')` parameters, or the whole query parsed with a shared schema.
           query: [...m[3].matchAll(/@Query\('(\w+)'\)/g)].map((q) => q[1]),
+          querySchema: code.match(/parse\((\w+),\s*query\b/)?.[1] ?? null,
           params: [...path.matchAll(/\{(\w+)\}/g)].map((p) => p[1]),
         });
       });
@@ -135,6 +158,9 @@ function readRoutes() {
 const id = () => z.string().meta({ format: 'uuid' });
 const date = () => z.string().meta({ format: 'date-time' });
 const role = shared.memberRoleSchema;
+const outcome = z.enum(['SUCCESS', 'FAILURE', 'DENIED']);
+const personal = (s) =>
+  s.optional().meta({ description: 'Present only for ADMIN and OWNER: personal data.' });
 
 const R = {
   Membership: z.object({
@@ -186,10 +212,22 @@ const R = {
     updatedAt: date(),
   }),
   Session: z.object({
-    id: z.string(),
+    id: z.string().meta({ description: 'The session’s uid (never the session cookie’s value).' }),
+    current: z.boolean().meta({ description: 'The session this portal sign-in belongs to.' }),
     signedInAt: date().nullable(),
+    lastActiveAt: date()
+      .nullable()
+      .meta({ description: 'Last authorization or token issued through it; else `signedInAt`.' }),
     expiresAt: date(),
+    userAgent: z.string().nullable().meta({ description: 'Browser that last used the session.' }),
+    ip: z.string().nullable(),
     applications: z.array(z.string()).meta({ description: 'Names of the apps signed in.' }),
+  }),
+  SessionsSignedOut: z.object({
+    revoked: z
+      .number()
+      .int()
+      .meta({ description: 'Records deleted: sessions, grants, tokens and codes.' }),
   }),
   Organization: z.object({ id: id(), name: z.string(), slug: z.string(), createdAt: date() }),
   OrganizationWithRole: z.object({
@@ -203,12 +241,33 @@ const R = {
     subject: z.string().meta({ description: "Pairwise `sub` in this organization's apps." }),
     firstSeenAt: date(),
     lastSeenAt: date(),
+    blockedAt: date()
+      .nullable()
+      .meta({ description: 'Set while the organization blocks the user.' }),
+    email: z.string().nullable().meta({
+      description:
+        'The email the apps receive (first verified), only while the user consents to `email` for one of the organization’s apps.',
+    }),
+  }),
+  OrganizationUserPage: z.object({
+    users: z.array(z.lazy(() => R.OrganizationUser)),
+    nextOffset: z
+      .number()
+      .int()
+      .nullable()
+      .meta({ description: 'Pass as `offset` for the next page; null on the last page.' }),
+  }),
+  UserRevoked: z.object({
+    revokedGrants: z
+      .number()
+      .int()
+      .meta({ description: 'Grants deleted, each with its tokens and codes.' }),
   }),
   AuditEvent: z.object({
     id: id(),
     occurredAt: date(),
     action: z.string().meta({ description: 'For example application.created, domain.verified.' }),
-    outcome: z.enum(['SUCCESS', 'FAILURE']),
+    outcome,
     targetType: z.string().nullable(),
     targetId: z.string().nullable(),
     ip: z
@@ -270,7 +329,10 @@ const R = {
       }),
       message: z.string().meta({ description: 'Safe to show to users.' }),
       requestId: z.string().optional(),
-      details: z.unknown().optional().meta({ description: 'validation_failed: field errors.' }),
+      details: z.unknown().optional().meta({
+        description:
+          'validation_failed: field errors. last_owner: `organizations`, the names of the organizations the user is the only owner of.',
+      }),
     }),
   }),
 };
@@ -278,6 +340,106 @@ R.ApplicationWithSecret = R.Application.extend({
   clientSecret: z.string().nullable().meta({
     description: 'WEB apps only. Shown once: only its hash is stored.',
   }),
+});
+R.OrganizationUserDetail = R.OrganizationUser.extend({
+  applications: z
+    .array(
+      z.object({
+        clientId: z.string(),
+        name: z.string(),
+        scopes: z.array(z.string()).meta({ description: 'Consented scopes; empty without one.' }),
+        consentedAt: date().nullable().meta({ description: 'Last change of the consent.' }),
+        activeGrants: z.number().int().meta({ description: 'Unexpired grants.' }),
+      }),
+    )
+    .meta({
+      description:
+        'The organization’s apps the user has consented to or holds an unexpired grant for.',
+    }),
+  recentSignIns: z
+    .array(
+      z.object({
+        id: id(),
+        occurredAt: date(),
+        action: z.string().meta({
+          description:
+            'auth.passkey_login, auth.signup_login, auth.recovery_login, or auth.blocked (refused).',
+        }),
+        outcome,
+        ip: personal(z.string().nullable()),
+        userAgent: personal(z.string().nullable()),
+        clientId: z.string().nullable(),
+      }),
+    )
+    .meta({ description: 'The last 20 hosted-login sign-ins to the organization’s apps.' }),
+});
+R.OrganizationExport = z.object({
+  format: z.literal('authora.organization-export.v1'),
+  exportedAt: date(),
+  organization: R.Organization,
+  applications: z.array(R.Application).meta({ description: 'Without secrets or their hashes.' }),
+  members: z.array(R.Member),
+  invitations: z.array(R.Invitation).meta({ description: 'Pending invitations.' }),
+  domains: z.array(R.Domain),
+  users: z.array(R.OrganizationUser.omit({ email: true })).meta({ description: 'Oldest first.' }),
+  auditEvents: z
+    .array(
+      R.AuditEvent.extend({
+        ip: z.string().nullable(),
+        userAgent: z.string().nullable(),
+        requestId: z.string().nullable(),
+        metadata: z.record(z.string(), z.unknown()),
+        actor: z.string().nullable().meta({
+          description: 'The actor’s pairwise subject for this organization, never a global id.',
+        }),
+      }),
+    )
+    .meta({ description: 'The whole audit log, oldest first (streamed last).' }),
+});
+R.AccountExport = z.object({
+  format: z.literal('authora.account-export.v1'),
+  exportedAt: date(),
+  account: R.Me.pick({ id: true, displayName: true, createdAt: true }),
+  passkeys: z
+    .array(R.Passkey.extend({ revokedAt: date().nullable() }))
+    .meta({ description: 'Including removed ones; never the public keys.' }),
+  contacts: z.array(R.Contact.omit({ id: true }).extend({ createdAt: date() })),
+  recoveryCodes: z.object({
+    total: z.number().int(),
+    remaining: z.number().int(),
+    generatedAt: date().nullable(),
+  }),
+  recoveryRequests: z.array(
+    z.object({
+      channel: shared.contactTypeSchema,
+      createdAt: date(),
+      availableAt: date(),
+      expiresAt: date(),
+      completedAt: date().nullable(),
+      cancelledAt: date().nullable(),
+      cancelReason: z.string().nullable(),
+    }),
+  ),
+  memberships: z.array(
+    z.object({ organization: z.string().meta({ description: 'Name.' }), role, joinedAt: date() }),
+  ),
+  organizations: z
+    .array(
+      R.OrganizationUser.omit({ email: true }).extend({
+        organization: z.string().meta({ description: 'Name.' }),
+      }),
+    )
+    .meta({ description: 'The identifier (`sub`) each organization’s apps know the user by.' }),
+  consents: z.array(R.Consent),
+  sessions: z.array(R.Session).meta({ description: '`current` is always false here.' }),
+  activity: z
+    .array(
+      R.AuditEvent.pick({ id: true, occurredAt: true, action: true, outcome: true }).extend({
+        ip: z.string().nullable(),
+        userAgent: z.string().nullable(),
+      }),
+    )
+    .meta({ description: 'Events the user performed, oldest first (streamed last).' }),
 });
 
 const ref = (name) => ({ $ref: `#/components/schemas/${name}` });
@@ -380,14 +542,38 @@ const ROUTES = {
     errors: { not_found: [404, 'No consent for this client.'] },
   },
   'GET /v1/me/sessions': {
-    summary: 'List sign-in sessions',
-    description: 'Sessions at the auth domain with the applications each one is signed in to.',
+    summary: 'List sessions and devices',
+    description:
+      'Sessions at the auth domain, most recently active first, with the browser that last used each one and the applications it is signed in to. `current` marks the session of this portal sign-in.',
     response: list('Session'),
   },
   'DELETE /v1/me/sessions/{id}': {
     summary: 'Sign out a session',
     description: 'Ends the session and its grants, and revokes the user’s other portal tokens.',
     errors: { not_found: [404, 'No such session.'] },
+  },
+  'POST /v1/me/sessions/sign-out-others': {
+    summary: 'Sign out everywhere else',
+    description:
+      'Ends every other session with every grant and token not issued through the current one, revokes the user’s other portal tokens, and notifies the user’s verified contacts.',
+    response: ref('SessionsSignedOut'),
+  },
+  'GET /v1/me/export': {
+    summary: 'Download my data',
+    description:
+      'Everything Authora stores about the account as one JSON download (`content-disposition: attachment`): profile, passkeys, recovery methods, recovery-code counts, recovery requests, memberships, each organization’s subject and block state, consents, sessions, and the user’s own audit trail. No public keys or hashes. At most 5 per hour. The body is streamed: a download cut short is not valid JSON.',
+    response: ref('AccountExport'),
+  },
+  'DELETE /v1/me': {
+    summary: 'Delete my account',
+    description:
+      'Deletes the global Authora identity (ADR 0010) with its passkeys, recovery methods, recovery codes and requests, consents, memberships and organization records, and every session, grant, token and code. Portal tokens stop working and every verified email is told. Refused while the user is the only owner of an organization. Cannot be undone.',
+    errors: {
+      last_owner: [
+        409,
+        'The user is the only owner of an organization; `details.organizations` names them.',
+      ],
+    },
   },
 
   'POST /v1/organizations': {
@@ -400,11 +586,76 @@ const ROUTES = {
     description: 'Includes the caller’s role.',
     response: ref('OrganizationWithRole'),
   },
-  'GET /v1/organizations/{orgId}/users': {
-    summary: 'List end users',
+  'PATCH /v1/organizations/{orgId}': {
+    summary: 'Rename an organization',
+    description: 'Changes the display name; the slug stays.',
+    response: ref('Organization'),
+  },
+  'DELETE /v1/organizations/{orgId}': {
+    summary: 'Delete an organization',
     description:
-      'Users who signed in to the organization’s apps, most recently seen first (up to 200).',
-    response: list('OrganizationUser'),
+      '`confirmName` must be the organization’s exact current name. In one transaction, revokes every grant, token and code issued to its apps, then deletes its applications and API resources (with their consents), domains, invitations, memberships and end-user records. Users’ Authora identities and sessions stay, and so does the audit log. Cannot be undone.',
+    errors: {
+      validation_failed: [400, 'Also: `confirmName` is not the organization’s name.'],
+      forbidden: [403, 'Also: the platform organization cannot be deleted.'],
+    },
+  },
+  'GET /v1/organizations/{orgId}/export': {
+    summary: 'Export an organization',
+    description:
+      'One JSON download (`content-disposition: attachment`): applications (without secrets), members, pending invitations, domains, end users by subject, and the whole audit log with actors shown as their pairwise subject, never a global id. At most 10 per hour per organization. The body is streamed: a download cut short is not valid JSON.',
+    response: ref('OrganizationExport'),
+  },
+  'GET /v1/organizations/{orgId}/users': {
+    summary: 'Search end users',
+    description:
+      'Users who signed in to the organization’s apps, by pairwise subject, most recently seen first. `email` is shown and searched only while the user consents to `email` for one of the organization’s apps. Page with `limit` and `offset`.',
+    response: ref('OrganizationUserPage'),
+    query: {
+      q: {
+        description:
+          'Start of a subject, or part of the email (case-insensitive). At most 254 characters.',
+      },
+      status: { description: '`blocked`: blocked by this organization; `active`: not blocked.' },
+      createdFrom: { description: 'First sign-in at or after this time.', format: 'date-time' },
+      createdTo: { description: 'First sign-in at or before this time.', format: 'date-time' },
+      lastSeenFrom: { description: 'Last sign-in at or after this time.', format: 'date-time' },
+      lastSeenTo: { description: 'Last sign-in at or before this time.', format: 'date-time' },
+      limit: { description: 'Page size, 1–100 (default 50).' },
+      offset: { description: 'Users to skip, 0–100000 (default 0): the previous `nextOffset`.' },
+    },
+  },
+  'GET /v1/organizations/{orgId}/users/{sub}': {
+    summary: 'Get an end user',
+    description:
+      'One user by pairwise subject: block state, email, the organization’s apps they consented to or hold grants for, and their last 20 sign-ins to those apps, newest first. Sign-ins include `ip` and `userAgent` only for ADMIN and OWNER.',
+    response: ref('OrganizationUserDetail'),
+    errors: { not_found: [404, 'No such user in this organization.'] },
+  },
+  'POST /v1/organizations/{orgId}/users/{sub}/revoke': {
+    summary: 'Sign a user out',
+    description:
+      'Deletes the user’s grants for the organization’s apps with every token and code issued under them, and removes those apps from the user’s sessions. The sessions stay: they are the user’s single sign-on across organizations. An unknown subject is 404 before step-up is asked for.',
+    response: ref('UserRevoked'),
+    errors: { not_found: [404, 'No such user in this organization.'] },
+  },
+  'POST /v1/organizations/{orgId}/users/{sub}/block': {
+    summary: 'Block a user',
+    description:
+      'The organization’s apps refuse the user (hosted login answers `access_blocked`; refresh, code exchange and UserInfo fail), and the user is signed out of them as by revoke. Other organizations are not affected. Blocking again keeps the original `blockedAt`.',
+    errors: { not_found: [404, 'No such user in this organization.'] },
+  },
+  'POST /v1/organizations/{orgId}/users/{sub}/unblock': {
+    summary: 'Unblock a user',
+    description:
+      'The user can sign in to the organization’s apps again. Consents deleted by removing the user are not restored.',
+    errors: { not_found: [404, 'No such user in this organization.'] },
+  },
+  'DELETE /v1/organizations/{orgId}/users/{sub}': {
+    summary: 'Remove a user from the organization',
+    description:
+      'Signs the user out of the organization’s apps, deletes their consents to them, and blocks them (unblock reverses the block). Not a deletion: the user’s Authora identity and other organizations are untouched.',
+    errors: { not_found: [404, 'No such user in this organization.'] },
   },
   'GET /v1/organizations/{orgId}/audit-events': {
     summary: 'List audit events',
@@ -569,13 +820,24 @@ const NOTES = {
 function componentSchemas() {
   const convert = (entries, io) => {
     const reg = z.registry();
-    for (const [name, schema] of entries) reg.add(schema, { id: name });
+    // One schema exported under two names (renameOrganizationSchema = createOrganizationSchema)
+    // is converted once and copied to the other name.
+    const first = new Map();
+    const aliases = [];
+    for (const [name, schema] of entries) {
+      if (first.has(schema)) aliases.push([name, first.get(schema)]);
+      else {
+        first.set(schema, name);
+        reg.add(schema, { id: name });
+      }
+    }
     const { schemas } = z.toJSONSchema(reg, {
       target: 'draft-2020-12',
       io,
       unrepresentable: 'any',
       uri: (name) => `#/components/schemas/${name}`,
     });
+    for (const [alias, name] of aliases) schemas[alias] = structuredClone(schemas[name]);
     for (const [name, s] of Object.entries(schemas)) {
       delete s.$schema;
       delete s.$id;
@@ -595,7 +857,7 @@ function componentSchemas() {
 function requestName(exportName) {
   const base = exportName.replace(/Schema$/, '');
   const pascal = base[0].toUpperCase() + base.slice(1);
-  return /^(create|update|add|start|invite|change|accept|rename|stepUp|trySignIn|otpCode|recoveryCode|signup)/.test(
+  return /^(create|update|add|start|invite|change|accept|rename|delete|stepUp|trySignIn|otpCode|recoveryCode|signup)/.test(
     base,
   )
     ? `${pascal}Request`
@@ -614,6 +876,8 @@ function errorResponses(route, meta) {
     codes.push(['forbidden', 403, `Requires ${ROLE_TEXT[route.role]}.`]);
   if (route.body)
     codes.push(['validation_failed', 400, 'The body is invalid; `details` lists the fields.']);
+  if (route.querySchema)
+    codes.push(['validation_failed', 400, 'The query is invalid; `details` lists the parameters.']);
   if (route.stepUp !== 'never')
     codes.push([
       'step_up_required',
@@ -642,6 +906,7 @@ function errorResponses(route, meta) {
 function build() {
   const routes = readRoutes();
   const seen = new Set();
+  const operationIds = new Set();
   const paths = {};
   for (const route of routes) {
     const meta = ROUTES[route.key];
@@ -651,6 +916,10 @@ function build() {
       );
     if (seen.has(route.key)) throw new Error(`${route.key} is declared twice`);
     seen.add(route.key);
+    const operationId = `${route.tag}.${route.operation}`;
+    if (operationIds.has(operationId))
+      throw new Error(`${route.key}: operationId ${operationId} is taken (OPERATION_SUFFIX)`);
+    operationIds.add(operationId);
     if (route.stepUp === 'conditional' && !meta.stepUpNote)
       throw new Error(`${route.key}: step-up is conditional in the code; add a stepUpNote`);
     if (route.stepUp !== 'conditional' && meta.stepUpNote)
@@ -659,16 +928,32 @@ function build() {
       throw new Error(
         `${route.key}: returns ${route.status}; a response schema is ${route.status === 204 ? 'not ' : ''}expected`,
       );
-    for (const q of route.query)
+    for (const name of [route.body, route.querySchema].filter(Boolean))
+      if (!shared[name])
+        throw new Error(`${route.key}: ${name} is not exported by @authaas/shared`);
+    // Query parameters: named ones are strings; a query schema's come from its JSON Schema.
+    const querySchema =
+      route.querySchema &&
+      z.toJSONSchema(shared[route.querySchema], { io: 'input', unrepresentable: 'any' });
+    const query = [
+      ...route.query.map((name) => [name, { type: 'string' }, false]),
+      ...Object.entries(querySchema?.properties ?? {}).map(([name, s]) => [
+        name,
+        s,
+        querySchema.required?.includes(name) ?? false,
+      ]),
+    ];
+    for (const [q] of query)
       if (!meta.query?.[q]) throw new Error(`${route.key}: describe query parameter ${q}`);
-    if (route.body && !shared[route.body])
-      throw new Error(`${route.key}: ${route.body} is not exported by @authaas/shared`);
+    for (const q of Object.keys(meta.query ?? {}))
+      if (!query.some(([name]) => name === q))
+        throw new Error(`${route.key}: query parameter ${q} is described but not read`);
 
     const role = route.role ?? (route.orgScoped ? 'MEMBER' : null);
     paths[route.path] ??= {};
     paths[route.path][route.method] = {
       tags: [route.tag],
-      operationId: `${route.tag}.${route.source.split('.').pop()}`,
+      operationId,
       summary: meta.summary,
       description: meta.description,
       'x-required-role': role,
@@ -681,18 +966,21 @@ function build() {
           name,
           in: 'path',
           required: true,
-          // Session ids and client ids are opaque strings; every other id is a UUID.
+          // Session ids, client ids and subjects are opaque strings; every other id is a UUID.
           schema:
-            name === 'clientId' || route.path.includes('/sessions/')
+            name === 'clientId' || name === 'sub' || route.path.includes('/sessions/')
               ? { type: 'string' }
               : { type: 'string', format: 'uuid' },
         })),
-        ...route.query.map((name) => ({
+        ...query.map(([name, schema, required]) => ({
           name,
           in: 'query',
-          required: false,
+          required,
           description: meta.query[name].description,
-          schema: { type: 'string', format: meta.query[name].format },
+          // Dates are coerced (not representable in JSON Schema): the entry gives the format.
+          schema: meta.query[name].format
+            ? { type: 'string', format: meta.query[name].format }
+            : schema,
         })),
       ],
       ...(route.body
