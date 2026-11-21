@@ -1,0 +1,146 @@
+export const metadata = { title: 'Privacy Policy (draft)' };
+
+# Privacy Policy
+
+Effective date: <ToFill>effective date</ToFill>
+
+This policy explains how <ToFill>company legal name</ToFill> ("Authora", "we"), of{' '}
+
+<ToFill>registered address</ToFill>, handles personal data when you:
+
+- **sign in** to an app that uses Authora (an "end user"),
+- **build with Authora** in the developer portal (a "developer" or "team member"), or
+- **visit** this website and documentation.
+
+Authora is passwordless: you sign in with a **passkey**. There are no passwords to store or leak.
+
+<Callout type="warning">
+  Open question for counsel: one Authora account works across every app on the platform (global
+  identity), so we draft Authora as the **controller** of the account itself (passkeys, recovery
+  methods, security logs) and as a **processor** for each customer of the data about their own app's
+  users (see the [Data Processing Addendum](/legal/dpa/)). Confirm this split.
+</Callout>
+
+## What we collect
+
+### Your Authora account
+
+| Data                        | Details                                                                                                                                                                                                                                                                  |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Account identifiers         | A random user id and a random passkey user handle. Neither is derived from your name, email or device.                                                                                                                                                                   |
+| Display name                | Optional, if you enter one.                                                                                                                                                                                                                                              |
+| Passkeys                    | For each passkey: its credential id, **public key**, signature counter, supported transports, whether it is synced or single-device, whether it is backed up, the authenticator model identifier (AAGUID), the label you give it, and when it was created and last used. |
+| Recovery methods (optional) | An email address and/or phone number you add and verify with a one-time code.                                                                                                                                                                                            |
+| Recovery codes and requests | Only a one-way hash of each recovery code you generate. For email/phone recovery: the channel used and the request's timestamps (requests have a 24-hour waiting period that you can cancel).                                                                            |
+| Consents                    | Which apps you allowed to access your account, the scopes you allowed, and when.                                                                                                                                                                                         |
+| Sessions and tokens         | Sign-in sessions and the tokens issued to apps you signed in to.                                                                                                                                                                                                         |
+| Security and audit log      | Security-relevant events (for example sign-in, passkey added or removed, recovery, consent withdrawn), each with time, outcome, **IP address**, browser user agent and a request id.                                                                                     |
+
+**What we never receive:** your fingerprint, face or any other biometric data, your device PIN,
+or your passkey's private key. When you use a passkey, your device checks your fingerprint, face
+or PIN locally and sends Authora only a cryptographic signature that proves the check succeeded.
+
+### If you are a developer or team member
+
+Everything above (developers sign in with an Authora account too), plus your organization
+memberships and roles, invitations you send or receive (the invitee's email address and role),
+and the configuration of your applications and verified domains. Actions you take in the portal
+are recorded in your organization's audit log with your IP address and user agent.
+
+### When you visit the website
+
+The marketing site and docs set **no cookies** and run **no analytics**. Our hosting
+infrastructure records standard access logs (IP address, time, requested URL, user agent). The
+marketing pages currently request web fonts from Google Fonts, which receives your IP address and
+browser details: <ToFill>decision: self-host the fonts before launch, or keep this disclosure</ToFill>.
+
+## What apps you sign in to receive
+
+When you sign in to an app that uses Authora, the app receives a **pairwise identifier**: a value
+unique to that app's organization, so different companies cannot link your accounts to each other.
+It receives your **name** only if you approve the `profile` scope, and your **email address**
+only if you approve the `email` scope. Your phone number is never shared with apps. You can see
+and withdraw these approvals in your account at any time; withdrawing deletes the grant and every
+token issued to that app.
+
+The organization that runs the app also sees that its pairwise identifier signed in (first and
+last time) and the audit events of its own apps. Its use of your data is governed by its own
+privacy policy.
+
+## Why we use it (purposes and legal bases)
+
+| Purpose                                                                           | Legal basis <ToFill>confirm with counsel</ToFill>                  |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Signing you in with passkeys and running your account                             | Performance of a contract                                          |
+| Account recovery with the email/phone you added and security alerts sent to them  | Performance of a contract; legitimate interest in account security |
+| Sharing the claims you approved with the apps you sign in to                      | Your consent, given on the consent screen                          |
+| Security: rate limiting, abuse prevention, the audit log, investigating incidents | Legitimate interest in keeping accounts and the service secure     |
+| Providing the developer portal to organizations                                   | Performance of a contract                                          |
+| Meeting legal obligations                                                         | Legal obligation                                                   |
+
+We do not sell personal data, use it for advertising, or build profiles across apps.
+
+## How we deliver messages
+
+One-time codes, recovery notices and security alerts are sent by email (Amazon SES) and by SMS
+(Amazon SNS). Codes are six digits, valid for 10 minutes and stored only as a hash.
+
+## Cookies
+
+The website and docs use no cookies. The sign-in pages and the developer portal use only
+**strictly necessary** cookies, all HttpOnly (unreadable by page scripts):
+
+| Where                       | Cookie                                                              | Purpose                                                      | Lifetime                       |
+| --------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------ |
+| Sign-in pages (auth domain) | `_session` (and its `.sig` signature)                               | Keeps you signed in across apps                              | Up to 14 days                  |
+| Sign-in pages (auth domain) | `_interaction`, `_interaction_resume` (and `.sig`)                  | Ties one sign-in attempt to your browser                     | 10 minutes                     |
+| Developer portal            | `portal_session` (`__Host-` prefixed in production), encrypted      | Your portal session                                          | Until the access token expires |
+| Developer portal            | `portal_login`, `portal_try`, `portal_stepup` (prefixed, encrypted) | PKCE and return state during sign-in, "Try sign-in", step-up | 10 minutes                     |
+| Developer portal            | `portal_try_result` (prefixed, encrypted)                           | Shows the last "Try sign-in" result once                     | 5 minutes                      |
+
+## Where data is stored
+
+Authora runs on Amazon Web Services in <ToFill>AWS region(s)</ToFill>. Data is encrypted in
+transit (TLS 1.2+) and at rest (database, cache, logs and backups; token-signing keys are
+encrypted with AWS KMS). See [Subprocessors](/legal/subprocessors/). International transfers:{' '}
+
+<ToFill>transfer mechanism, e.g. SCCs, if data leaves the EEA/UK</ToFill>.
+
+## How long we keep it
+
+| Data                                                   | Retention                                                                                |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| Account, passkeys, recovery methods, consents          | Until you remove them or your account is deleted                                         |
+| Removed passkeys                                       | Kept as revoked records <ToFill>retention for revoked passkeys</ToFill>                  |
+| Sessions, grants, refresh tokens                       | Up to 14 days, then deleted automatically                                                |
+| One-time codes, sign-in challenges, step-up            | Minutes (codes 10 minutes; step-up 5 minutes)                                            |
+| Pending invitations                                    | 7 days validity <ToFill>retention after expiry</ToFill>                                  |
+| Audit log (with IP addresses)                          | <ToFill>audit log retention period</ToFill> (append-only; not yet expired automatically) |
+| Hosting access logs (with IP addresses)                | 90 days                                                                                  |
+| Application logs (no tokens, cookies or query strings) | 365 days                                                                                 |
+| Database backups                                       | 30 days                                                                                  |
+
+## Your rights
+
+Depending on where you live, you may have the right to access, correct, delete or port your data,
+to object to or restrict processing, and to withdraw consent. In your account you can already see
+and remove passkeys, recovery methods, app consents and sign-in sessions. For anything else,
+including deleting your account, contact <ToFill>privacy contact email</ToFill>. If an app you use
+holds data about you, contact that app's company too. You may complain to your data protection
+authority: <ToFill>lead supervisory authority, if any</ToFill>.
+
+## Children
+
+Authora is not directed to children under <ToFill>minimum age</ToFill>.
+
+## Changes
+
+We will post changes here and update the effective date; material changes will be announced
+
+<ToFill>how material changes are announced</ToFill>.
+
+## Contact
+
+<ToFill>company legal name</ToFill>, <ToFill>registered address</ToFill>. Privacy questions:
+<ToFill>privacy contact email</ToFill>. Data protection officer or EU/UK representative:
+<ToFill>DPO / representative, if required</ToFill>.

@@ -4,11 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node scripts/build-site.mjs && next dev -p 3003",
-    "build": "node scripts/build-site.mjs && next build",
+    "dev": "node scripts/build-site.mjs && node scripts/search-index.mjs && next dev -p 3003",
+    "build": "node scripts/build-site.mjs && node scripts/search-index.mjs && next build",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
-    "dev:site": "node scripts/build-site.mjs --watch"
+    "dev:site": "node scripts/build-site.mjs --watch",
+    "openapi": "node scripts/openapi.mjs",
+    "openapi:check": "node scripts/openapi.mjs --check"
   },
   "dependencies": {
     "@mdx-js/loader": "^3.1.1",
@@ -21,6 +23,7 @@
   },
   "devDependencies": {
     "@authaas/config": "workspace:*",
+    "@authaas/shared": "workspace:*",
     "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/typography": "^0.5.20",
     "@types/mdx": "^2.0.14",
@@ -31,6 +34,7 @@
     "eslint-plugin-react-hooks": "^5.2.0",
     "globals": "^15.15.0",
     "tailwindcss": "^4.3.5",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "zod": "^4.6.7"
   }
 }

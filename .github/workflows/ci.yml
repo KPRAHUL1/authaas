@@ -45,6 +45,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
       - run: pnpm turbo run lint typecheck build
+      - name: Management API OpenAPI document is up to date
+        run: pnpm --filter @authaas/web openapi:check
       - name: API integration tests (tenant isolation, OIDC, WebAuthn, OTP)
         run: pnpm --filter @authaas/api test
 

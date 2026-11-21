@@ -1,0 +1,4740 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Authora management API",
+    "version": "1",
+    "description": "The API behind the developer portal: organizations, applications, domains, members and the signed-in user’s own account. Generated from the API source by apps/web/scripts/openapi.mjs; do not edit by hand."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:4000",
+      "description": "Local development (`pnpm dev`). In AWS the API is private and reached only by the portal."
+    }
+  ],
+  "security": [
+    {
+      "managementToken": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "me",
+      "x-displayName": "Current user",
+      "description": "The signed-in user: profile, passkeys, recovery methods, recovery codes, consents and sessions."
+    },
+    {
+      "name": "organizations",
+      "x-displayName": "Organizations",
+      "description": "Create organizations and read their users and audit log."
+    },
+    {
+      "name": "applications",
+      "x-displayName": "Applications",
+      "description": "OIDC clients (web, single-page, native) and API resources of an organization."
+    },
+    {
+      "name": "domains",
+      "x-displayName": "Domains",
+      "description": "DNS-verified domains of an organization, required for https API identifiers (ADR 0009)."
+    },
+    {
+      "name": "team",
+      "x-displayName": "Members and invitations",
+      "description": "Organization members, their roles, and email invitations."
+    }
+  ],
+  "paths": {
+    "/v1/organizations/{orgId}/domains": {
+      "get": {
+        "tags": [
+          "domains"
+        ],
+        "operationId": "domains.list",
+        "summary": "List domains",
+        "description": "Each with the TXT record that proves control.",
+        "x-required-role": "MEMBER",
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/domain.controllers.ts DomainsController.list",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Domain"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed).",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "domains"
+        ],
+        "operationId": "domains.add",
+        "summary": "Add a domain",
+        "description": "Unverified until its TXT record is published and checked.",
+        "x-required-role": "ADMIN",
+        "x-step-up": "always",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/domain.controllers.ts DomainsController.add",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddDomainRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Domain"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: The body is invalid; `details` lists the fields. `validation_failed`: Also: the organization has the maximum number of domains.",
+            "x-error-codes": [
+              {
+                "code": "validation_failed",
+                "description": "The body is invalid; `details` lists the fields."
+              },
+              {
+                "code": "validation_failed",
+                "description": "Also: the organization has the maximum number of domains."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Requires ADMIN or OWNER. `step_up_required`: Verify with a passkey (POST /v1/me/step-up), then retry.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires ADMIN or OWNER."
+              },
+              {
+                "code": "step_up_required",
+                "description": "Verify with a passkey (POST /v1/me/step-up), then retry."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed).",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conflict`: Already on this organization’s list.",
+            "x-error-codes": [
+              {
+                "code": "conflict",
+                "description": "Already on this organization’s list."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{orgId}/domains/{id}/verify": {
+      "post": {
+        "tags": [
+          "domains"
+        ],
+        "operationId": "domains.verify",
+        "summary": "Verify a domain",
+        "description": "Looks up the TXT record. Failed attempts are audited.",
+        "x-required-role": "ADMIN",
+        "x-step-up": "never",
+        "x-rate-limited": true,
+        "x-source": "apps/api/src/modules/management/domain.controllers.ts DomainsController.verify",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Domain"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`domain_verification_failed`: The record is missing or does not match.",
+            "x-error-codes": [
+              {
+                "code": "domain_verification_failed",
+                "description": "The record is missing or does not match."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Requires ADMIN or OWNER.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires ADMIN or OWNER."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed). `not_found`: No such domain in this organization.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              },
+              {
+                "code": "not_found",
+                "description": "No such domain in this organization."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conflict`: Another organization holds this domain verified.",
+            "x-error-codes": [
+              {
+                "code": "conflict",
+                "description": "Another organization holds this domain verified."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`: Too many attempts; wait and retry.",
+            "x-error-codes": [
+              {
+                "code": "rate_limited",
+                "description": "Too many attempts; wait and retry."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{orgId}/domains/{id}": {
+      "delete": {
+        "tags": [
+          "domains"
+        ],
+        "operationId": "domains.remove",
+        "summary": "Remove a domain",
+        "description": "Existing API identifiers on it keep working.",
+        "x-required-role": "ADMIN",
+        "x-step-up": "always",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/domain.controllers.ts DomainsController.remove",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Requires ADMIN or OWNER. `step_up_required`: Verify with a passkey (POST /v1/me/step-up), then retry.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires ADMIN or OWNER."
+              },
+              {
+                "code": "step_up_required",
+                "description": "Verify with a passkey (POST /v1/me/step-up), then retry."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed). `not_found`: No such domain in this organization.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              },
+              {
+                "code": "not_found",
+                "description": "No such domain in this organization."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me.me",
+        "summary": "Get the current user",
+        "description": "Profile and the organizations the user belongs to.",
+        "x-required-role": null,
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts MeController.me",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/step-up": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me.stepUpStatus",
+        "summary": "Get step-up status",
+        "description": "Whether this portal session has a fresh passkey verification, and until when (5 minutes).",
+        "x-required-role": null,
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts MeController.stepUpStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepUpStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me.startStepUp",
+        "summary": "Start a step-up ceremony",
+        "description": "Creates a passkey verification (`verify`) or a passkey enrollment (`add_passkey`) on the auth domain; send the browser to `url`. `context` is the browser the portal is serving, shown on the verify page.",
+        "x-required-role": null,
+        "x-step-up": "never",
+        "x-rate-limited": true,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts MeController.startStepUp",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepUpStartRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepUpStarted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: The body is invalid; `details` lists the fields.",
+            "x-error-codes": [
+              {
+                "code": "validation_failed",
+                "description": "The body is invalid; `details` lists the fields."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`: Too many attempts; wait and retry.",
+            "x-error-codes": [
+              {
+                "code": "rate_limited",
+                "description": "Too many attempts; wait and retry."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/step-up/redeem": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me.redeemStepUp",
+        "summary": "Redeem a step-up code",
+        "description": "The portal redeems the code a successful ceremony returned to its browser. Only the session that started the ceremony can redeem it.",
+        "x-required-role": null,
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts MeController.redeemStepUp",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepUpRedeemRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepUpStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: The body is invalid; `details` lists the fields. `interaction_expired`: The code expired, was used, or belongs to another session.",
+            "x-error-codes": [
+              {
+                "code": "validation_failed",
+                "description": "The body is invalid; `details` lists the fields."
+              },
+              {
+                "code": "interaction_expired",
+                "description": "The code expired, was used, or belongs to another session."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/passkeys": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me.passkeys",
+        "summary": "List passkeys",
+        "description": "Active passkeys, oldest first.",
+        "x-required-role": null,
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts MeController.passkeys",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Passkey"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/passkeys/{id}": {
+      "patch": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me.renamePasskey",
+        "summary": "Rename a passkey",
+        "description": "Notifies the user’s verified contacts.",
+        "x-required-role": null,
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts MeController.renamePasskey",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenamePasskeyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "description": "`validation_failed`: The body is invalid; `details` lists the fields.",
+            "x-error-codes": [
+              {
+                "code": "validation_failed",
+                "description": "The body is invalid; `details` lists the fields."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: No such passkey.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "No such passkey."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me.revokePasskey",
+        "summary": "Remove a passkey",
+        "description": "Revokes the passkey and notifies the user’s verified contacts.",
+        "x-required-role": null,
+        "x-step-up": "always",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts MeController.revokePasskey",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: Verify with a passkey (POST /v1/me/step-up), then retry.",
+            "x-error-codes": [
+              {
+                "code": "step_up_required",
+                "description": "Verify with a passkey (POST /v1/me/step-up), then retry."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: No such passkey.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "No such passkey."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`last_passkey`: The last passkey cannot be removed.",
+            "x-error-codes": [
+              {
+                "code": "last_passkey",
+                "description": "The last passkey cannot be removed."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/contacts": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me.contacts",
+        "summary": "List recovery methods",
+        "description": "Verified email addresses and phone numbers.",
+        "x-required-role": null,
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts MeController.contacts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Contact"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/contacts/start": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me.startContact",
+        "summary": "Add a recovery method: send a code",
+        "description": "Sends a six-digit code (10 minutes, 5 attempts) to the email or phone number.",
+        "x-required-role": null,
+        "x-step-up": "always",
+        "x-rate-limited": true,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts MeController.startContact",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartContactVerificationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: The body is invalid; `details` lists the fields. `validation_failed`: Also: this channel (for example SMS) is not available.",
+            "x-error-codes": [
+              {
+                "code": "validation_failed",
+                "description": "The body is invalid; `details` lists the fields."
+              },
+              {
+                "code": "validation_failed",
+                "description": "Also: this channel (for example SMS) is not available."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: Verify with a passkey (POST /v1/me/step-up), then retry.",
+            "x-error-codes": [
+              {
+                "code": "step_up_required",
+                "description": "Verify with a passkey (POST /v1/me/step-up), then retry."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`: Too many attempts; wait and retry.",
+            "x-error-codes": [
+              {
+                "code": "rate_limited",
+                "description": "Too many attempts; wait and retry."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/contacts/verify": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me.verifyContact",
+        "summary": "Add a recovery method: verify the code",
+        "description": "Adds the contact once the code matches and notifies the user’s verified contacts.",
+        "x-required-role": null,
+        "x-step-up": "always",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts MeController.verifyContact",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OtpCodeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Contact"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: The body is invalid; `details` lists the fields. `otp_invalid`: Wrong or expired code.",
+            "x-error-codes": [
+              {
+                "code": "validation_failed",
+                "description": "The body is invalid; `details` lists the fields."
+              },
+              {
+                "code": "otp_invalid",
+                "description": "Wrong or expired code."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: Verify with a passkey (POST /v1/me/step-up), then retry.",
+            "x-error-codes": [
+              {
+                "code": "step_up_required",
+                "description": "Verify with a passkey (POST /v1/me/step-up), then retry."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conflict`: The contact belongs to another account.",
+            "x-error-codes": [
+              {
+                "code": "conflict",
+                "description": "The contact belongs to another account."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/contacts/{id}": {
+      "delete": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me.removeContact",
+        "summary": "Remove a recovery method",
+        "description": "Deletes a verified email or phone number.",
+        "x-required-role": null,
+        "x-step-up": "always",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts MeController.removeContact",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: Verify with a passkey (POST /v1/me/step-up), then retry.",
+            "x-error-codes": [
+              {
+                "code": "step_up_required",
+                "description": "Verify with a passkey (POST /v1/me/step-up), then retry."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: No such recovery method.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "No such recovery method."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/recovery-codes": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me.recoveryCodes",
+        "summary": "Get recovery code status",
+        "description": "How many unused codes remain; codes themselves are never shown again.",
+        "x-required-role": null,
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts MeController.recoveryCodes",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodeStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me.generateRecoveryCodes",
+        "summary": "Generate recovery codes",
+        "description": "Returns 10 new codes exactly once; the previous set stops working.",
+        "x-required-role": null,
+        "x-step-up": "always",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts MeController.generateRecoveryCodes",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: Verify with a passkey (POST /v1/me/step-up), then retry.",
+            "x-error-codes": [
+              {
+                "code": "step_up_required",
+                "description": "Verify with a passkey (POST /v1/me/step-up), then retry."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/consents": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me.consentList",
+        "summary": "List consents",
+        "description": "Third-party applications the user allowed to access their account.",
+        "x-required-role": null,
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts MeController.consentList",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Consent"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/consents/{clientId}": {
+      "delete": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me.revokeConsent",
+        "summary": "Withdraw a consent",
+        "description": "Deletes the consent and every grant, token and refresh token issued to that application for the user.",
+        "x-required-role": null,
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts MeController.revokeConsent",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: No consent for this client.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "No consent for this client."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/sessions": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me.sessions",
+        "summary": "List sign-in sessions",
+        "description": "Sessions at the auth domain with the applications each one is signed in to.",
+        "x-required-role": null,
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts MeController.sessions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Session"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/sessions/{id}": {
+      "delete": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me.revokeSession",
+        "summary": "Sign out a session",
+        "description": "Ends the session and its grants, and revokes the user’s other portal tokens.",
+        "x-required-role": null,
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts MeController.revokeSession",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: No such session.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "No such session."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations": {
+      "post": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.create",
+        "summary": "Create an organization",
+        "description": "The caller becomes its OWNER.",
+        "x-required-role": null,
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts OrganizationsController.create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrganizationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: The body is invalid; `details` lists the fields.",
+            "x-error-codes": [
+              {
+                "code": "validation_failed",
+                "description": "The body is invalid; `details` lists the fields."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{orgId}": {
+      "get": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.get",
+        "summary": "Get an organization",
+        "description": "Includes the caller’s role.",
+        "x-required-role": "MEMBER",
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts OrganizationsController.get",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationWithRole"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed).",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{orgId}/users": {
+      "get": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.users",
+        "summary": "List end users",
+        "description": "Users who signed in to the organization’s apps, most recently seen first (up to 200).",
+        "x-required-role": "MEMBER",
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts OrganizationsController.users",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrganizationUser"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed).",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{orgId}/audit-events": {
+      "get": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.auditEvents",
+        "summary": "List audit events",
+        "description": "50 events per page, newest first. Pass the last `occurredAt` as `before` for the next page. `ip` is included only for ADMIN and OWNER.",
+        "x-required-role": "MEMBER",
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts OrganizationsController.auditEvents",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuditEvent"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed).",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{orgId}/applications": {
+      "get": {
+        "tags": [
+          "applications"
+        ],
+        "operationId": "applications.list",
+        "summary": "List applications",
+        "description": "Clients and API resources of the organization.",
+        "x-required-role": "MEMBER",
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts ApplicationsController.list",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Application"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed).",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "applications"
+        ],
+        "operationId": "applications.create",
+        "summary": "Create an application",
+        "description": "A WEB, SPA or NATIVE client, or an API resource. Redirect URIs are exact (no wildcards); production web apps need https; all redirect URIs share one host. An https API identifier must be on a verified domain; a URN must start with `urn:<organization slug>:`. WEB apps receive `clientSecret` once.",
+        "x-required-role": "ADMIN",
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts ApplicationsController.create",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateApplicationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationWithSecret"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: The body is invalid; `details` lists the fields.",
+            "x-error-codes": [
+              {
+                "code": "validation_failed",
+                "description": "The body is invalid; `details` lists the fields."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Requires ADMIN or OWNER.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires ADMIN or OWNER."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed).",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conflict`: The API identifier is already used.",
+            "x-error-codes": [
+              {
+                "code": "conflict",
+                "description": "The API identifier is already used."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{orgId}/applications/{id}": {
+      "get": {
+        "tags": [
+          "applications"
+        ],
+        "operationId": "applications.get",
+        "summary": "Get an application",
+        "description": "One client or API resource.",
+        "x-required-role": "MEMBER",
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts ApplicationsController.get",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Application"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed). `not_found`: No such application in this organization.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              },
+              {
+                "code": "not_found",
+                "description": "No such application in this organization."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "applications"
+        ],
+        "operationId": "applications.update",
+        "summary": "Update an application",
+        "description": "Only the fields sent change. An API resource can only be renamed.",
+        "x-required-role": "ADMIN",
+        "x-step-up": "conditional",
+        "x-step-up-note": "Only when `redirectUris` or `postLogoutRedirectUris` change.",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts ApplicationsController.update",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateApplicationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Application"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: The body is invalid; `details` lists the fields.",
+            "x-error-codes": [
+              {
+                "code": "validation_failed",
+                "description": "The body is invalid; `details` lists the fields."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Requires ADMIN or OWNER. `step_up_required`: Verify with a passkey (POST /v1/me/step-up), then retry.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires ADMIN or OWNER."
+              },
+              {
+                "code": "step_up_required",
+                "description": "Verify with a passkey (POST /v1/me/step-up), then retry."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed). `not_found`: No such application in this organization.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              },
+              {
+                "code": "not_found",
+                "description": "No such application in this organization."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "applications"
+        ],
+        "operationId": "applications.remove",
+        "summary": "Delete an application",
+        "description": "Its users can no longer sign in to it.",
+        "x-required-role": "ADMIN",
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts ApplicationsController.remove",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Requires ADMIN or OWNER.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires ADMIN or OWNER."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed). `not_found`: No such application in this organization.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              },
+              {
+                "code": "not_found",
+                "description": "No such application in this organization."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{orgId}/applications/{id}/rotate-secret": {
+      "post": {
+        "tags": [
+          "applications"
+        ],
+        "operationId": "applications.rotateSecret",
+        "summary": "Rotate the client secret",
+        "description": "WEB apps only. The old secret stops working immediately; the new one is shown once.",
+        "x-required-role": "ADMIN",
+        "x-step-up": "always",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts ApplicationsController.rotateSecret",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationWithSecret"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Requires ADMIN or OWNER. `step_up_required`: Verify with a passkey (POST /v1/me/step-up), then retry.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires ADMIN or OWNER."
+              },
+              {
+                "code": "step_up_required",
+                "description": "Verify with a passkey (POST /v1/me/step-up), then retry."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed). `not_found`: No such application in this organization.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              },
+              {
+                "code": "not_found",
+                "description": "No such application in this organization."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{orgId}/applications/{id}/try-sign-in": {
+      "post": {
+        "tags": [
+          "applications"
+        ],
+        "operationId": "applications.trySignIn",
+        "summary": "Exchange a \"Try sign-in\" code",
+        "description": "ADR 0007: redeems the code from the portal’s test callback with its PKCE verifier and returns the claims the app would receive. No token is issued.",
+        "x-required-role": "ADMIN",
+        "x-step-up": "never",
+        "x-rate-limited": true,
+        "x-source": "apps/api/src/modules/management/management.controllers.ts ApplicationsController.trySignIn",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrySignInExchangeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrySignInResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: The body is invalid; `details` lists the fields. `validation_failed`: Also: the code expired, was used, or was started elsewhere.",
+            "x-error-codes": [
+              {
+                "code": "validation_failed",
+                "description": "The body is invalid; `details` lists the fields."
+              },
+              {
+                "code": "validation_failed",
+                "description": "Also: the code expired, was used, or was started elsewhere."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Requires ADMIN or OWNER.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires ADMIN or OWNER."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed). `not_found`: No such application in this organization.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              },
+              {
+                "code": "not_found",
+                "description": "No such application in this organization."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`: Too many attempts; wait and retry.",
+            "x-error-codes": [
+              {
+                "code": "rate_limited",
+                "description": "Too many attempts; wait and retry."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{orgId}/members": {
+      "get": {
+        "tags": [
+          "team"
+        ],
+        "operationId": "team.members",
+        "summary": "List members",
+        "description": "Members and their roles, oldest first.",
+        "x-required-role": "MEMBER",
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/team.controllers.ts TeamController.members",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Member"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed).",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{orgId}/members/{id}": {
+      "patch": {
+        "tags": [
+          "team"
+        ],
+        "operationId": "team.changeRole",
+        "summary": "Change a member’s role",
+        "description": "Only an owner grants, changes or removes the OWNER role; the organization keeps at least one owner.",
+        "x-required-role": "ADMIN",
+        "x-step-up": "always",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/team.controllers.ts TeamController.changeRole",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeRoleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberRoleChanged"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: The body is invalid; `details` lists the fields.",
+            "x-error-codes": [
+              {
+                "code": "validation_failed",
+                "description": "The body is invalid; `details` lists the fields."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Requires ADMIN or OWNER. `step_up_required`: Verify with a passkey (POST /v1/me/step-up), then retry. `forbidden`: Also: only an owner can change the owner role.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires ADMIN or OWNER."
+              },
+              {
+                "code": "step_up_required",
+                "description": "Verify with a passkey (POST /v1/me/step-up), then retry."
+              },
+              {
+                "code": "forbidden",
+                "description": "Also: only an owner can change the owner role."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed). `not_found`: No such member.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              },
+              {
+                "code": "not_found",
+                "description": "No such member."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conflict`: The last owner cannot be demoted.",
+            "x-error-codes": [
+              {
+                "code": "conflict",
+                "description": "The last owner cannot be demoted."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "team"
+        ],
+        "operationId": "team.remove",
+        "summary": "Remove a member or leave",
+        "description": "Any member may remove themselves; removing someone else needs ADMIN, and removing an owner needs OWNER. The last owner cannot leave.",
+        "x-required-role": "MEMBER",
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/team.controllers.ts TeamController.remove",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Not allowed to remove this member.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Not allowed to remove this member."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed). `not_found`: No such member.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              },
+              {
+                "code": "not_found",
+                "description": "No such member."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conflict`: The last owner cannot leave.",
+            "x-error-codes": [
+              {
+                "code": "conflict",
+                "description": "The last owner cannot leave."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{orgId}/invitations": {
+      "get": {
+        "tags": [
+          "team"
+        ],
+        "operationId": "team.invitations",
+        "summary": "List invitations",
+        "description": "Pending invitations.",
+        "x-required-role": "ADMIN",
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/team.controllers.ts TeamController.invitations",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Invitation"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Requires ADMIN or OWNER.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires ADMIN or OWNER."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed).",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "team"
+        ],
+        "operationId": "team.invite",
+        "summary": "Invite a member",
+        "description": "Emails an invitation link valid for 7 days. Only an owner invites an owner.",
+        "x-required-role": "ADMIN",
+        "x-step-up": "conditional",
+        "x-step-up-note": "Only when inviting an ADMIN or OWNER.",
+        "x-rate-limited": true,
+        "x-source": "apps/api/src/modules/management/team.controllers.ts TeamController.invite",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteMemberRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: The body is invalid; `details` lists the fields.",
+            "x-error-codes": [
+              {
+                "code": "validation_failed",
+                "description": "The body is invalid; `details` lists the fields."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Requires ADMIN or OWNER. `step_up_required`: Verify with a passkey (POST /v1/me/step-up), then retry. `forbidden`: Also: only an owner can invite an owner.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires ADMIN or OWNER."
+              },
+              {
+                "code": "step_up_required",
+                "description": "Verify with a passkey (POST /v1/me/step-up), then retry."
+              },
+              {
+                "code": "forbidden",
+                "description": "Also: only an owner can invite an owner."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed).",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conflict`: Already a member or already invited.",
+            "x-error-codes": [
+              {
+                "code": "conflict",
+                "description": "Already a member or already invited."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`: Too many attempts; wait and retry.",
+            "x-error-codes": [
+              {
+                "code": "rate_limited",
+                "description": "Too many attempts; wait and retry."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{orgId}/invitations/{id}": {
+      "delete": {
+        "tags": [
+          "team"
+        ],
+        "operationId": "team.revoke",
+        "summary": "Revoke an invitation",
+        "description": "The link stops working.",
+        "x-required-role": "ADMIN",
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/team.controllers.ts TeamController.revoke",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Requires ADMIN or OWNER.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires ADMIN or OWNER."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed). `not_found`: No such pending invitation.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              },
+              {
+                "code": "not_found",
+                "description": "No such pending invitation."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/invitations/accept": {
+      "post": {
+        "tags": [
+          "team"
+        ],
+        "operationId": "team.accept",
+        "summary": "Accept an invitation",
+        "description": "The caller must have the invited email as a verified recovery method.",
+        "x-required-role": null,
+        "x-step-up": "never",
+        "x-rate-limited": true,
+        "x-source": "apps/api/src/modules/management/team.controllers.ts InvitationsController.accept",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptInvitationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: The body is invalid; `details` lists the fields.",
+            "x-error-codes": [
+              {
+                "code": "validation_failed",
+                "description": "The body is invalid; `details` lists the fields."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: The invitation was sent to a different email.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "The invitation was sent to a different email."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: The invitation is invalid, expired or already used.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "The invitation is invalid, expired or already used."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conflict`: Already a member.",
+            "x-error-codes": [
+              {
+                "code": "conflict",
+                "description": "Already a member."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`: Too many attempts; wait and retry.",
+            "x-error-codes": [
+              {
+                "code": "rate_limited",
+                "description": "Too many attempts; wait and retry."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "managementToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "RS256 access token (`typ: at+jwt`) from the Authora issuer with audience `urn:authaas:management` and scope `management`, issued to the first-party developer portal. Lifetime 10 minutes; tokens issued before a sign-out or recovery are rejected."
+      }
+    },
+    "schemas": {
+      "AcceptInvitationRequest": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "AddDomainRequest": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "$ref": "#/components/schemas/DomainName"
+          }
+        },
+        "required": [
+          "domain"
+        ]
+      },
+      "ApiIdentifier": {
+        "type": "string",
+        "maxLength": 255,
+        "description": "An https URL or a `urn:`, compared exactly; no query, fragment or wildcard. An https host must be a verified domain of the organization (or under one); a URN must start with `urn:<organization slug>:`. http://localhost is allowed for DEVELOPMENT APIs."
+      },
+      "Application": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "WEB",
+              "SPA",
+              "NATIVE",
+              "API"
+            ]
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "DEVELOPMENT",
+              "PRODUCTION"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "DISABLED"
+            ]
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "identifier": {
+            "description": "API resources only: the `aud`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hasSecret": {
+            "type": "boolean"
+          },
+          "secretRotatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "redirectUris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "postLogoutRedirectUris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowedOrigins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "environment",
+          "status",
+          "clientId",
+          "identifier",
+          "hasSecret",
+          "secretRotatedAt",
+          "redirectUris",
+          "postLogoutRedirectUris",
+          "allowedOrigins",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "ApplicationWithSecret": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "WEB",
+              "SPA",
+              "NATIVE",
+              "API"
+            ]
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "DEVELOPMENT",
+              "PRODUCTION"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "DISABLED"
+            ]
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "identifier": {
+            "description": "API resources only: the `aud`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hasSecret": {
+            "type": "boolean"
+          },
+          "secretRotatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "redirectUris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "postLogoutRedirectUris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowedOrigins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "clientSecret": {
+            "description": "WEB apps only. Shown once: only its hash is stored.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "environment",
+          "status",
+          "clientId",
+          "identifier",
+          "hasSecret",
+          "secretRotatedAt",
+          "redirectUris",
+          "postLogoutRedirectUris",
+          "allowedOrigins",
+          "createdAt",
+          "updatedAt",
+          "clientSecret"
+        ],
+        "additionalProperties": false
+      },
+      "AuditEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "action": {
+            "type": "string",
+            "description": "For example application.created, domain.verified."
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "SUCCESS",
+              "FAILURE"
+            ]
+          },
+          "targetType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "targetId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ip": {
+            "description": "Present only for ADMIN and OWNER: IP addresses are personal data.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "occurredAt",
+          "action",
+          "outcome",
+          "targetType",
+          "targetId"
+        ],
+        "additionalProperties": false
+      },
+      "ChangeRoleRequest": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/MemberRole"
+          }
+        },
+        "required": [
+          "role"
+        ]
+      },
+      "ClientType": {
+        "type": "string",
+        "enum": [
+          "WEB",
+          "SPA",
+          "NATIVE"
+        ]
+      },
+      "Consent": {
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "application": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "grantedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "clientId",
+          "application",
+          "organization",
+          "scopes",
+          "grantedAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "Contact": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "EMAIL",
+              "PHONE"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "description": "Lower-cased email or E.164 phone number."
+          },
+          "verifiedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "value",
+          "verifiedAt"
+        ],
+        "additionalProperties": false
+      },
+      "CreateApplicationRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 100
+              },
+              "type": {
+                "$ref": "#/components/schemas/ClientType"
+              },
+              "environment": {
+                "default": "DEVELOPMENT",
+                "$ref": "#/components/schemas/Environment"
+              },
+              "redirectUris": {
+                "minItems": 1,
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "format": "uri"
+                }
+              },
+              "postLogoutRedirectUris": {
+                "default": [],
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "format": "uri"
+                }
+              },
+              "allowedOrigins": {
+                "default": [],
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            },
+            "required": [
+              "name",
+              "type",
+              "redirectUris"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 100
+              },
+              "type": {
+                "type": "string",
+                "const": "API"
+              },
+              "environment": {
+                "default": "DEVELOPMENT",
+                "$ref": "#/components/schemas/Environment"
+              },
+              "identifier": {
+                "$ref": "#/components/schemas/ApiIdentifier"
+              }
+            },
+            "required": [
+              "name",
+              "type",
+              "identifier"
+            ]
+          }
+        ],
+        "description": "Redirect URIs are absolute and matched exactly: no wildcards or fragments. Allowed origins are bare origins (scheme://host[:port])."
+      },
+      "CreateOrganizationRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "Domain": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "verifiedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "record": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "TXT"
+              },
+              "name": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "name",
+              "value"
+            ],
+            "additionalProperties": false,
+            "description": "The DNS record to publish before verifying."
+          }
+        },
+        "required": [
+          "id",
+          "domain",
+          "verifiedAt",
+          "createdAt",
+          "record"
+        ],
+        "additionalProperties": false
+      },
+      "DomainName": {
+        "type": "string",
+        "maxLength": 253,
+        "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+        "description": "Lower-cased DNS name such as example.com, without scheme, port or path."
+      },
+      "Environment": {
+        "type": "string",
+        "enum": [
+          "DEVELOPMENT",
+          "PRODUCTION"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "validation_failed",
+                  "unauthenticated",
+                  "forbidden",
+                  "not_found",
+                  "conflict",
+                  "rate_limited",
+                  "interaction_expired",
+                  "challenge_invalid",
+                  "passkey_verification_failed",
+                  "passkey_not_recognized",
+                  "otp_invalid",
+                  "account_disabled",
+                  "last_passkey",
+                  "consent_required",
+                  "step_up_required",
+                  "recovery_code_invalid",
+                  "domain_verification_failed",
+                  "internal_error"
+                ],
+                "description": "Stable, machine-readable; safe to branch on."
+              },
+              "message": {
+                "type": "string",
+                "description": "Safe to show to users."
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "details": {
+                "description": "validation_failed: field errors."
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "Invitation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "OWNER",
+              "ADMIN",
+              "MEMBER"
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "role",
+          "expiresAt",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "InvitationAccepted": {
+        "type": "object",
+        "properties": {
+          "organization": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "OWNER",
+              "ADMIN",
+              "MEMBER"
+            ]
+          }
+        },
+        "required": [
+          "organization",
+          "role"
+        ],
+        "additionalProperties": false
+      },
+      "InvitationCreated": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "OWNER",
+              "ADMIN",
+              "MEMBER"
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "role",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "InviteMemberRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "role": {
+            "$ref": "#/components/schemas/MemberRole"
+          }
+        },
+        "required": [
+          "email",
+          "role"
+        ]
+      },
+      "Me": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "memberships": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Membership"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "displayName",
+          "createdAt",
+          "memberships"
+        ],
+        "additionalProperties": false
+      },
+      "Member": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Membership id (used in /members/{id})."
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "OWNER",
+              "ADMIN",
+              "MEMBER"
+            ]
+          },
+          "joinedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "displayName",
+          "email",
+          "role",
+          "joinedAt"
+        ],
+        "additionalProperties": false
+      },
+      "MemberRole": {
+        "type": "string",
+        "enum": [
+          "OWNER",
+          "ADMIN",
+          "MEMBER"
+        ]
+      },
+      "MemberRoleChanged": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "OWNER",
+              "ADMIN",
+              "MEMBER"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "role"
+        ],
+        "additionalProperties": false
+      },
+      "Membership": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "OWNER",
+              "ADMIN",
+              "MEMBER"
+            ]
+          },
+          "organization": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "slug": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "slug"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "role",
+          "organization"
+        ],
+        "additionalProperties": false
+      },
+      "Organization": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "OrganizationUser": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string",
+            "description": "Pairwise `sub` in this organization's apps."
+          },
+          "firstSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "subject",
+          "firstSeenAt",
+          "lastSeenAt"
+        ],
+        "additionalProperties": false
+      },
+      "OrganizationWithRole": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "OWNER",
+              "ADMIN",
+              "MEMBER"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "role",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "OtpCodeRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^\\d{6}$"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "Passkey": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "deviceType": {
+            "type": "string",
+            "enum": [
+              "singleDevice",
+              "multiDevice"
+            ]
+          },
+          "backedUp": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastUsedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "deviceType",
+          "backedUp",
+          "createdAt",
+          "lastUsedAt"
+        ],
+        "additionalProperties": false
+      },
+      "RecoveryCodeStatus": {
+        "type": "object",
+        "properties": {
+          "remaining": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "generatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "remaining",
+          "generatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "RecoveryCodes": {
+        "type": "object",
+        "properties": {
+          "codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ten codes, shown only in this response."
+          }
+        },
+        "required": [
+          "codes"
+        ],
+        "additionalProperties": false
+      },
+      "RenamePasskeyRequest": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "label"
+        ]
+      },
+      "Sent": {
+        "type": "object",
+        "properties": {
+          "sent": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "sent"
+        ],
+        "additionalProperties": false
+      },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "signedInAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "applications": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of the apps signed in."
+          }
+        },
+        "required": [
+          "id",
+          "signedInAt",
+          "expiresAt",
+          "applications"
+        ],
+        "additionalProperties": false
+      },
+      "StartContactVerificationRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "EMAIL"
+              },
+              "value": {
+                "type": "string",
+                "maxLength": 254,
+                "format": "email",
+                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+              }
+            },
+            "required": [
+              "type",
+              "value"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "PHONE"
+              },
+              "value": {
+                "type": "string",
+                "pattern": "^\\+[1-9]\\d{6,14}$"
+              }
+            },
+            "required": [
+              "type",
+              "value"
+            ]
+          }
+        ]
+      },
+      "StepUpRedeemRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "StepUpStartRequest": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "verify",
+              "add_passkey"
+            ]
+          },
+          "context": {
+            "type": "object",
+            "properties": {
+              "ip": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "userAgent": {
+                "type": "string",
+                "maxLength": 512
+              }
+            }
+          }
+        },
+        "required": [
+          "purpose"
+        ]
+      },
+      "StepUpStarted": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Send the browser here (auth domain)."
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "StepUpStatus": {
+        "type": "object",
+        "properties": {
+          "verifiedUntil": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "End of the current step-up window for this portal session, or null."
+          }
+        },
+        "required": [
+          "verifiedUntil"
+        ],
+        "additionalProperties": false
+      },
+      "TrySignInExchangeRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 200
+          },
+          "codeVerifier": {
+            "type": "string",
+            "pattern": "^[\\w.~-]{43,128}$"
+          }
+        },
+        "required": [
+          "code",
+          "codeVerifier"
+        ]
+      },
+      "TrySignInResult": {
+        "type": "object",
+        "properties": {
+          "claims": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {},
+            "description": "Claims the app would receive."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "claims",
+          "scopes"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateApplicationRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "redirectUris": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 2048,
+              "format": "uri"
+            }
+          },
+          "postLogoutRedirectUris": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 2048,
+              "format": "uri"
+            }
+          },
+          "allowedOrigins": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        }
+      }
+    }
+  }
+}

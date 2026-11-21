@@ -120,6 +120,42 @@ export const DOCS_NAV: { section: string; pages: DocPage[] }[] = [
     ],
   },
   {
+    // One page per tag of public/openapi/management-api.json (the [tag] page checks this list).
+    section: 'Management API',
+    pages: [
+      {
+        title: 'Overview',
+        href: '/docs/reference/management-api/',
+        keywords: 'openapi rest http bearer token portal roles step-up download spec',
+      },
+      {
+        title: 'Current user',
+        href: '/docs/reference/management-api/me/',
+        keywords: 'me passkeys contacts recovery codes consents sessions step-up',
+      },
+      {
+        title: 'Organizations',
+        href: '/docs/reference/management-api/organizations/',
+        keywords: 'organization create users audit events log',
+      },
+      {
+        title: 'Applications',
+        href: '/docs/reference/management-api/applications/',
+        keywords: 'application client create update rotate secret try sign-in api resource',
+      },
+      {
+        title: 'Domains',
+        href: '/docs/reference/management-api/domains/',
+        keywords: 'domain dns txt verify',
+      },
+      {
+        title: 'Members and invitations',
+        href: '/docs/reference/management-api/team/',
+        keywords: 'team members role invite invitation accept',
+      },
+    ],
+  },
+  {
     section: 'Security',
     pages: [
       {

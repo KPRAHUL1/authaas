@@ -1,0 +1,134 @@
+export const metadata = { title: 'Data Processing Addendum (draft)' };
+
+# Data Processing Addendum
+
+Effective date: <ToFill>effective date</ToFill>
+
+This Data Processing Addendum ("DPA") forms part of the [Terms of Service](/legal/terms/) between{' '}
+
+<ToFill>company legal name</ToFill> ("Authora", the processor) and the Customer (the controller). It
+applies when Authora processes personal data on the Customer's behalf.
+
+<Callout type="warning">
+  Open question for counsel: Authora accounts are global (one account, many apps). This draft treats
+  Authora as the **controller** of the account itself (passkeys, recovery methods, security logs)
+  and as the Customer's **processor** for the data listed in Annex 1. Confirm the split and whether
+  Standard Contractual Clauses or a UK addendum must be attached.
+</Callout>
+
+## 1. Definitions
+
+Terms such as "personal data", "processing", "controller", "processor", "data subject" and
+"personal data breach" have the meanings given in <ToFill>applicable data protection laws, e.g.
+GDPR / UK GDPR</ToFill>.
+
+## 2. Processing on instructions
+
+Authora processes Customer personal data only to provide the Service and on the Customer's
+documented instructions, which are these terms and the Customer's configuration in the developer
+portal (applications, redirect URIs, scopes, members). Authora tells the Customer if it believes an
+instruction breaks the law.
+
+## 3. Confidentiality
+
+People authorized to process Customer personal data are bound by confidentiality.
+
+## 4. Security
+
+Authora implements the measures in [Annex 2](#annex-2-security-measures) and may update them if
+the protection level does not decrease.
+
+## 5. Subprocessors
+
+The Customer authorizes the subprocessors on the [Subprocessors](/legal/subprocessors/) page.
+Authora will give <ToFill>notice period, e.g. 30 days</ToFill> notice of a new subprocessor by{' '}
+
+<ToFill>notice channel</ToFill>, during which the Customer may object. Authora imposes data
+protection terms on each subprocessor that are no less protective than this DPA and remains
+responsible for them.
+
+## 6. Data subject requests
+
+Authora helps the Customer answer data subject requests. End users can already view and remove
+their passkeys, recovery methods, app consents and sign-in sessions themselves. Withdrawing consent
+for an app deletes that app's grants and tokens. Requests Authora receives that concern a
+Customer's app are forwarded to the Customer <ToFill>forwarding timeline</ToFill>.
+
+## 7. Personal data breaches
+
+Authora notifies the Customer without undue delay, and within{' '}
+
+<ToFill>breach notification deadline, e.g. 48 hours</ToFill>, after becoming aware of a personal
+data breach affecting Customer personal data, with the information the Customer needs to meet its
+own obligations.
+
+## 8. Assistance
+
+Authora provides reasonable help with data protection impact assessments and consultations with
+supervisory authorities, based on the information available to it.
+
+## 9. Deletion and return
+
+When the Customer deletes an application or the agreement ends, Authora deletes Customer personal
+data within <ToFill>deletion period</ToFill>, except where law requires retention. Database backups
+expire after 30 days; hosting access logs after 90 days.
+
+## 10. Audits
+
+Authora makes available the information needed to show compliance with this DPA and allows audits
+
+<ToFill>audit terms: frequency, notice, cost, third-party reports</ToFill>.
+
+## 11. International transfers
+
+Data is hosted on AWS in <ToFill>AWS region(s)</ToFill>. Transfers outside{' '}
+
+<ToFill>EEA / UK / other</ToFill> rely on <ToFill>transfer mechanism, e.g. SCCs</ToFill>.
+
+## 12. Liability and order of precedence
+
+Liability under this DPA is subject to the Terms of Service. If this DPA and the Terms conflict on
+data protection, this DPA prevails.
+
+## Annex 1: Details of processing
+
+| Item                        | Details                                                                                                                                                                                                                                                                                                                                                                |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Subject matter and nature   | Authenticating users of the Customer's applications with passkeys over OpenID Connect; issuing tokens; recording consents and security events; providing the developer portal.                                                                                                                                                                                         |
+| Purpose                     | Providing the Service to the Customer.                                                                                                                                                                                                                                                                                                                                 |
+| Duration                    | The term of the agreement plus the deletion period in section 9.                                                                                                                                                                                                                                                                                                       |
+| Data subjects               | End users who sign in to the Customer's applications; the Customer's team members and invitees.                                                                                                                                                                                                                                                                        |
+| Categories of personal data | Pairwise user identifiers and first/last sign-in times; consents to the Customer's apps (scopes, times); sessions and tokens for the Customer's apps; claims released with consent (name, email address); audit events of the Customer's organization, including IP addresses and user agents; team members' names, email addresses, roles; invitees' email addresses. |
+| Special categories          | None. No biometric data is processed: biometric checks happen only on the user's device, and Authora receives only a signature.                                                                                                                                                                                                                                        |
+| Retention                   | Sessions, grants and refresh tokens up to 14 days; invitations valid 7 days; audit log <ToFill>audit log retention period</ToFill>; backups 30 days.                                                                                                                                                                                                                   |
+
+## Annex 2: Security measures
+
+These are the measures the Service implements today.
+
+- **No shared secrets for users.** Passkeys (WebAuthn) with user verification required; the origin
+  and RP ID are pinned to the auth domain; challenges are single-use. Authora stores only public
+  keys.
+- **Protocol.** OpenID Connect Authorization Code flow with PKCE (S256) only; exact redirect-URI
+  matching; refresh-token rotation; tokens signed with keys that are encrypted at rest with AWS KMS
+  and rotated.
+- **Secrets at rest.** Client secrets, recovery codes and one-time codes are stored only as
+  SHA-256 hashes; client secrets are shown once.
+- **Tenant isolation.** Every organization-scoped request is checked for membership (non-members
+  receive "not found") and every query is scoped to the organization; integration tests attack
+  every route. Different organizations receive unlinkable pairwise user identifiers.
+- **Least privilege and step-up.** Roles (OWNER, ADMIN, MEMBER) gate management actions; sensitive
+  changes (passkeys, recovery methods, redirect URIs, secrets, domains, roles) require a fresh
+  passkey verification.
+- **Recovery.** Email/phone recovery starts a 24-hour waiting period, notifies every verified
+  contact and can be cancelled.
+- **Encryption.** TLS 1.2+ in transit (TLS 1.3 policy at the load balancer, TLS required by the
+  database and cache); encryption at rest for the database, cache, logs and backups.
+- **Network and abuse protection.** Services run in private subnets behind a load balancer with a
+  web application firewall; rate limits on sign-in, codes, invitations and token requests.
+- **Logging.** An append-only audit log enforced by a database trigger; application logs never
+  contain tokens, cookies or query strings.
+- **Resilience.** Multi-AZ database in production with 30-day backups and deletion protection;
+  documented restore and key-rotation runbooks.
+- **Organizational measures.** <ToFill>personnel security, access reviews, incident response
+  owner, security training</ToFill>
