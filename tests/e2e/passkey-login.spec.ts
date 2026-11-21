@@ -20,6 +20,18 @@ async function withPasskeyDevice(context: BrowserContext): Promise<Page> {
   return page;
 }
 
+/**
+ * The simulated authenticator answers a passkey-autofill request at once (a real browser waits
+ * for the user to pick a passkey), so a test of the explicit button turns autofill off first.
+ * Applies to every later navigation in the context.
+ */
+async function withoutPasskeyAutofill(page: Page) {
+  await page.addInitScript(() => {
+    if (window.PublicKeyCredential)
+      PublicKeyCredential.isConditionalMediationAvailable = async () => false;
+  });
+}
+
 async function messageIds(to: string): Promise<string[]> {
   const res = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`);
   return ((await res.json()) as { messages: { ID: string }[] }).messages.map((m) => m.ID);
@@ -99,15 +111,14 @@ test.describe.serial('passkey lifecycle through the sample app (Acme Notes)', ()
     await expect(page.locator('#sub')).toHaveText(sub);
   });
 
-  test('sign out, then sign back in with the same passkey', async () => {
+  test('sign out, then sign back in with the same passkey through autofill', async () => {
     await page.click('#logout');
     await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page.locator('#login')).toBeVisible();
 
+    // The sign-in page asks for the passkey through autofill in the background; the simulated
+    // authenticator picks it at once, so the user lands on consent without pressing anything.
     await page.click('#login');
-    // Passkey autofill is offered in the background; the explicit button aborts it.
-    await expect(page.getByLabel('Passkey')).toHaveAttribute('autocomplete', 'username webauthn');
-    await page.getByRole('button', { name: 'Continue with a passkey' }).click();
     await allowAccess(page);
     await expect(page.locator('#welcome')).toBeVisible();
     await page.goto('/app/profile');
@@ -115,6 +126,7 @@ test.describe.serial('passkey lifecycle through the sample app (Acme Notes)', ()
   });
 
   test('denying access returns the user to the app without signing in', async () => {
+    await withoutPasskeyAutofill(page);
     await page.click('#logout');
     await page.getByRole('button', { name: 'Sign out' }).click();
     await page.click('#login');

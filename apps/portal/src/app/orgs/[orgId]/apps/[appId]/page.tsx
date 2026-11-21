@@ -91,6 +91,9 @@ export default async function ApplicationPage({
           <Link
             key={key}
             href={`${here}?tab=${key}`}
+            // Each tab shows state the other changes (Try sign-in, redirect URIs): never reuse a
+            // copy prefetched before the change.
+            prefetch={false}
             className={tab === key ? ui.tabActive : ui.tab}
             aria-current={tab === key ? 'page' : undefined}
           >
