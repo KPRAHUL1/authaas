@@ -1,7 +1,10 @@
 import 'server-only';
+import { randomUUID } from 'node:crypto';
 import type { ApiErrorBody } from '@authaas/shared';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
+import { refreshSession } from './auth';
 import { env } from './env';
 import { sessionStore } from './session';
 
@@ -15,10 +18,24 @@ export class ApiError extends Error {
   }
 }
 
-async function accessToken() {
+async function requestIdHeader(): Promise<string> {
+  const incoming = (await headers()).get('x-request-id');
+  return incoming && /^[\w-]{8,64}$/.test(incoming) ? incoming : randomUUID();
+}
+
+async function accessToken(canMutateCookies: boolean) {
   const session = await sessionStore.get();
-  if (!session || session.expiresAt <= Math.floor(Date.now() / 1000) + 10) redirect('/auth/login');
-  return session.accessToken;
+  if (!session) redirect('/auth/login');
+  if (session.expiresAt > Math.floor(Date.now() / 1000) + 30) return session.accessToken;
+  if (!session.refreshToken) redirect('/auth/login');
+  if (!canMutateCookies) redirect('/auth/refresh');
+
+  try {
+    return (await refreshSession(session)).accessToken;
+  } catch {
+    await sessionStore.clear().catch(() => undefined);
+    redirect('/auth/login');
+  }
 }
 
 /** Server-side call to the management API with the signed-in user's access token. */
@@ -26,11 +43,13 @@ export async function api<T>(
   path: string,
   init: { method?: string; body?: unknown } = {},
 ): Promise<T> {
-  const token = await accessToken();
+  const method = init.method ?? 'GET';
+  const token = await accessToken(method !== 'GET');
   const res = await fetch(`${env.apiUrl}${path}`, {
-    method: init.method ?? 'GET',
+    method,
     headers: {
       authorization: `Bearer ${token}`,
+      'x-request-id': await requestIdHeader(),
       ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}),
     },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
@@ -49,7 +68,10 @@ export async function api<T>(
 /** A streamed download (data exports): the API's response, to pass through unread. */
 export async function apiDownload(path: string): Promise<Response> {
   const res = await fetch(`${env.apiUrl}${path}`, {
-    headers: { authorization: `Bearer ${await accessToken()}` },
+    headers: {
+      authorization: `Bearer ${await accessToken(true)}`,
+      'x-request-id': await requestIdHeader(),
+    },
     cache: 'no-store',
   });
   if (res.status === 401) redirect('/auth/login');

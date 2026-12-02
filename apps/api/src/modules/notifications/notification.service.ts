@@ -1,4 +1,4 @@
-import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { PublishCommand, SNSClient } from '@aws-sdk/client-sns';
 import { ErrorCodes } from '@authaas/shared';
 import { createTransport, type Transporter } from 'nodemailer';
@@ -34,18 +34,30 @@ class SnsSmsSender implements SmsSender {
 }
 
 @Injectable()
-export class NotificationService {
+export class NotificationService implements OnModuleDestroy {
   private readonly mailer: Transporter;
   private readonly sms?: SmsSender;
 
   constructor(@Inject(ENV) private readonly env: Env) {
-    this.mailer = createTransport(env.SMTP_URL);
+    this.mailer = createTransport({
+      url: env.SMTP_URL,
+      pool: true,
+      maxConnections: 5,
+      maxMessages: 100,
+      connectionTimeout: 5_000,
+      greetingTimeout: 5_000,
+      socketTimeout: 10_000,
+    });
     this.sms =
       env.SMS_PROVIDER === 'sns'
         ? new SnsSmsSender()
         : env.SMS_PROVIDER === 'console'
           ? new ConsoleSmsSender()
           : undefined;
+  }
+
+  onModuleDestroy() {
+    this.mailer.close();
   }
 
   /** Rejects channels this deployment cannot deliver to. Call before any account lookup. */

@@ -24,6 +24,7 @@ export async function GET(req: NextRequest) {
     session = {
       accessToken: tokens.accessToken,
       idToken: tokens.idToken,
+      refreshToken: tokens.refreshToken,
       expiresAt: tokens.expiresAt ?? Math.floor(Date.now() / 1000) + 300,
       name: me?.displayName ?? undefined,
     };

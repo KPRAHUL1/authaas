@@ -6,9 +6,10 @@ import Provider, {
   type KoaContextWithOIDC,
 } from 'oidc-provider';
 import { ENV, type Env } from '../../config/env.js';
-import { hmac, safeEqual, sha256 } from '../../common/crypto.js';
+import { hmac, randomToken, safeEqual, sha256 } from '../../common/crypto.js';
 import { requestId } from '../../common/request-meta.js';
 import { PrismaService } from '../../infra/prisma.service.js';
+import { RedisService } from '../../infra/redis.service.js';
 import { AccessRevocationService, UserService } from '../identity/index.js';
 import { SigningKeyService } from '../keys/index.js';
 import { EXTRA_CLIENT_METADATA, toClientMetadata } from './client-metadata.js';
@@ -18,6 +19,10 @@ import { SessionService } from './session.service.js';
 const MINUTE = 60;
 const DAY = 24 * 60 * MINUTE;
 const CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
+const CLEANUP_LOCK_KEY = 'lock:oidc:cleanup';
+const CLEANUP_LOCK_TTL_SECONDS = 300;
+const CLEANUP_BATCH_SIZE = 1000;
+const CLEANUP_MAX_BATCHES = 20;
 
 /** Claims released per consented scope. Phone numbers stay recovery-only. */
 const SCOPE_CLAIMS = { openid: ['sub'], profile: ['name'], email: ['email', 'email_verified'] };
@@ -62,6 +67,7 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
   constructor(
     @Inject(ENV) private readonly env: Env,
     private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
     private readonly keys: SigningKeyService,
     private readonly revocation: AccessRevocationService,
     private readonly sessions: SessionService,
@@ -316,7 +322,13 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
         .catch((err: unknown) => this.logger.error({ err }, 'Recording session activity failed'));
     });
 
-    this.cleanupTimer = setInterval(() => void this.deleteExpired(), CLEANUP_INTERVAL_MS).unref();
+    this.cleanupTimer = setInterval(
+      () =>
+        void this.scheduledCleanup().catch((err: unknown) =>
+          this.logger.error({ err }, 'Scheduled OIDC cleanup failed'),
+        ),
+      CLEANUP_INTERVAL_MS,
+    ).unref();
   }
 
   onModuleDestroy() {
@@ -403,12 +415,44 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
     return { claims: released, scopes };
   }
 
-  /** Idempotent, safe to run on every instance concurrently. */
+  /** Leader-elected periodic cleanup so multiple API instances do not contend on Postgres. */
+  private async scheduledCleanup() {
+    const token = randomToken(16);
+    const acquired = await this.redis.set(
+      CLEANUP_LOCK_KEY,
+      token,
+      'EX',
+      CLEANUP_LOCK_TTL_SECONDS,
+      'NX',
+    );
+    if (acquired !== 'OK') return;
+    try {
+      await this.deleteExpired();
+    } finally {
+      await this.redis.eval(
+        "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
+        1,
+        CLEANUP_LOCK_KEY,
+        token,
+      );
+    }
+  }
+
+  /** Batched, idempotent cleanup of expired OIDC artifacts and orphaned session activity. */
   async deleteExpired() {
-    const { count } = await this.prisma.oidcPayload.deleteMany({
-      where: { expiresAt: { lt: new Date() } },
-    });
-    if (count) this.logger.debug({ count }, 'Deleted expired OIDC artifacts');
+    let total = 0;
+    for (let i = 0; i < CLEANUP_MAX_BATCHES; i++) {
+      const deleted = await this.prisma.$executeRaw`
+        DELETE FROM oidc_payloads
+        WHERE ctid IN (
+          SELECT ctid FROM oidc_payloads
+          WHERE "expiresAt" IS NOT NULL AND "expiresAt" < now()
+          LIMIT ${CLEANUP_BATCH_SIZE}
+        )`;
+      total += deleted;
+      if (deleted < CLEANUP_BATCH_SIZE) break;
+    }
+    if (total) this.logger.debug({ count: total }, 'Deleted expired OIDC artifacts');
     await this.sessions.deleteOrphanedActivity();
   }
 }

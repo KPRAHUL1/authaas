@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import type { Prisma } from '@authaas/db';
 import { exportJWK, generateKeyPair, type JWK } from 'jose';
 import { ENV, type Env } from '../../config/env.js';
 import { randomToken } from '../../common/crypto.js';
@@ -6,6 +7,10 @@ import { PrismaService } from '../../infra/prisma.service.js';
 import { KmsKeyEncrypter, LocalKeyEncrypter, type KeyEncrypter } from './key-encrypter.js';
 
 const ALG = 'RS256';
+/** Postgres advisory lock key for serializing active-key creation and rotation. */
+const SIGNING_KEY_LOCK_ID = 8_421_901;
+
+type KeyWriter = Pick<Prisma.TransactionClient, 'signingKey' | '$executeRaw'>;
 
 /**
  * Token-signing keys. ACTIVE signs; RETIRING stays in JWKS so outstanding tokens still
@@ -46,10 +51,14 @@ export class SigningKeyService {
   }
 
   async rotate(): Promise<string> {
-    const kid = await this.createKey();
-    await this.prisma.signingKey.updateMany({
-      where: { status: 'ACTIVE', NOT: { id: kid } },
-      data: { status: 'RETIRING' },
+    const kid = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SIGNING_KEY_LOCK_ID})`;
+      // Demote existing ACTIVE keys before inserting the new one (partial unique index).
+      await tx.signingKey.updateMany({
+        where: { status: 'ACTIVE' },
+        data: { status: 'RETIRING' },
+      });
+      return this.createKey(tx);
     });
     this.logger.log({ kid }, 'Signing key rotated; restart API instances to start signing with it');
     return kid;
@@ -72,14 +81,17 @@ export class SigningKeyService {
   }
 
   private async ensureActiveKey() {
-    const active = await this.prisma.signingKey.count({ where: { status: 'ACTIVE' } });
-    if (active === 0) {
-      const kid = await this.createKey();
-      this.logger.log({ kid }, 'Generated initial signing key');
-    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SIGNING_KEY_LOCK_ID})`;
+      const active = await tx.signingKey.count({ where: { status: 'ACTIVE' } });
+      if (active === 0) {
+        const kid = await this.createKey(tx);
+        this.logger.log({ kid }, 'Generated initial signing key');
+      }
+    });
   }
 
-  private async createKey(): Promise<string> {
+  private async createKey(db: KeyWriter): Promise<string> {
     const { publicKey, privateKey } = await generateKeyPair(ALG, {
       modulusLength: 2048,
       extractable: true,
@@ -89,7 +101,7 @@ export class SigningKeyService {
     const encryptedPrivateKey = await this.encrypter.encrypt(
       JSON.stringify(await exportJWK(privateKey)),
     );
-    await this.prisma.signingKey.create({
+    await db.signingKey.create({
       data: { id: kid, alg: ALG, status: 'ACTIVE', encryptedPrivateKey, publicJwk },
     });
     return kid;

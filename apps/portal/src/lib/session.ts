@@ -7,10 +7,13 @@ import { env } from './env';
 export interface PortalSession {
   accessToken: string;
   idToken: string;
+  refreshToken?: string;
   /** Epoch seconds when the access token expires. */
   expiresAt: number;
   name?: string;
 }
+
+const REFRESH_COOKIE_MAX_AGE_SECONDS = 14 * 24 * 60 * 60;
 
 const secure = () => env.origin.startsWith('https:');
 // __Host- cookies must be Secure; plain names are used only on http://localhost.
@@ -57,7 +60,13 @@ async function clear(base: string) {
 export const sessionStore = {
   get: () => read<PortalSession>('portal_session'),
   set: (s: PortalSession) =>
-    write('portal_session', s, Math.max(60, s.expiresAt - Math.floor(Date.now() / 1000))),
+    write(
+      'portal_session',
+      s,
+      s.refreshToken
+        ? REFRESH_COOKIE_MAX_AGE_SECONDS
+        : Math.max(60, s.expiresAt - Math.floor(Date.now() / 1000)),
+    ),
   clear: () => clear('portal_session'),
 };
 

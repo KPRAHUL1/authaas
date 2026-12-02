@@ -102,6 +102,48 @@ resource "aws_cloudwatch_metric_alarm" "redis_memory" {
   alarm_actions       = local.alarm_actions
 }
 
+resource "aws_cloudwatch_metric_alarm" "db_connections" {
+  alarm_name          = "${local.name}-db-connections"
+  alarm_description   = "RDS active connection count is elevated."
+  namespace           = "AWS/RDS"
+  metric_name         = "DatabaseConnections"
+  dimensions          = { DBInstanceIdentifier = aws_db_instance.postgres.identifier }
+  statistic           = "Maximum"
+  period              = 300
+  evaluation_periods  = 2
+  threshold           = 80
+  comparison_operator = "GreaterThanThreshold"
+  alarm_actions       = local.alarm_actions
+}
+
+resource "aws_cloudwatch_metric_alarm" "redis_cpu" {
+  alarm_name          = "${local.name}-redis-cpu"
+  namespace           = "AWS/ElastiCache"
+  metric_name         = "EngineCPUUtilization"
+  dimensions          = { ReplicationGroupId = aws_elasticache_replication_group.redis.id }
+  statistic           = "Average"
+  period              = 300
+  evaluation_periods  = 3
+  threshold           = 80
+  comparison_operator = "GreaterThanThreshold"
+  alarm_actions       = local.alarm_actions
+}
+
+resource "aws_cloudwatch_metric_alarm" "redis_evictions" {
+  alarm_name          = "${local.name}-redis-evictions"
+  alarm_description   = "Redis is evicting keys (challenges, OTPs, or rate limits may be dropped)."
+  namespace           = "AWS/ElastiCache"
+  metric_name         = "Evictions"
+  dimensions          = { ReplicationGroupId = aws_elasticache_replication_group.redis.id }
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = local.alarm_actions
+}
+
 resource "aws_cloudwatch_metric_alarm" "waf_blocked" {
   alarm_name          = "${local.name}-waf-blocked-spike"
   alarm_description   = "Possible attack: WAF is blocking an unusual number of requests."

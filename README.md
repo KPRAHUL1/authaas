@@ -81,4 +81,4 @@ Nothing is provisioned automatically: follow [docs/deployment.md](docs/deploymen
 
 MVP foundation. Not yet production-certified: see "Before production" in
 [docs/deployment.md](docs/deployment.md) for the remaining launch gates
-(penetration test, OIDC conformance suite, consent screen, invitations, risk engine).
+(penetration test, OIDC conformance suite, risk engine, restore/key-rotation rehearsals).

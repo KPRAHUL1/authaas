@@ -56,7 +56,10 @@ data "aws_iam_policy_document" "data_key" {
     condition {
       test     = "ArnLike"
       variable = "kms:EncryptionContext:aws:logs:arn"
-      values   = ["arn:aws:logs:${var.region}:${local.account_id}:log-group:/authaas/${var.environment}/*"]
+      values = [
+        "arn:aws:logs:${var.region}:${local.account_id}:log-group:/authaas/${var.environment}/*",
+        "arn:aws:logs:${var.region}:${local.account_id}:log-group:aws-waf-logs-${local.name}*",
+      ]
     }
   }
 }
@@ -110,9 +113,12 @@ resource "aws_vpc_security_group_ingress_rule" "alb_http" {
 }
 
 resource "aws_vpc_security_group_egress_rule" "alb_to_tasks" {
+  for_each                     = toset(["3000", "4000", "8080"])
   security_group_id            = aws_security_group.alb.id
   referenced_security_group_id = aws_security_group.tasks.id
-  ip_protocol                  = "-1"
+  from_port                    = tonumber(each.key)
+  to_port                      = tonumber(each.key)
+  ip_protocol                  = "tcp"
 }
 
 resource "aws_security_group" "tasks" {
@@ -122,16 +128,21 @@ resource "aws_security_group" "tasks" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "tasks_from_alb" {
+  for_each                     = toset(["3000", "4000", "8080"])
   security_group_id            = aws_security_group.tasks.id
   referenced_security_group_id = aws_security_group.alb.id
-  ip_protocol                  = "-1"
+  from_port                    = tonumber(each.key)
+  to_port                      = tonumber(each.key)
+  ip_protocol                  = "tcp"
 }
 
-# Service Connect: portal -> api.
+# Service Connect: portal -> api:4000.
 resource "aws_vpc_security_group_ingress_rule" "tasks_from_tasks" {
   security_group_id            = aws_security_group.tasks.id
   referenced_security_group_id = aws_security_group.tasks.id
-  ip_protocol                  = "-1"
+  from_port                    = 4000
+  to_port                      = 4000
+  ip_protocol                  = "tcp"
 }
 
 # Accepted: tasks reach AWS APIs, ECR, SES and the public issuer through NAT.

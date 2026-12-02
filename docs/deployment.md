@@ -271,7 +271,7 @@ and encrypted; restrict who can read it.
 ## Health checks, logging, monitoring
 
 - ALB target health: api `/health/ready` (checks Postgres and Redis), login `/healthz`,
-  portal `/`, web `/healthz`. Container health: api `/health/live`, login and web `/healthz`.
+  portal `/healthz`, web `/healthz`. Container health: api `/health/live`, login and web `/healthz`.
 - Logs: JSON to CloudWatch `/authaas/<env>/<service>`, KMS-encrypted. Authorization
   headers, cookies and query strings are redacted. Every request has an `x-request-id`
   that also appears in error responses.
@@ -298,9 +298,9 @@ VPC interface endpoints for ECR/Secrets Manager/Logs reduce NAT data charges at 
 
 - [ ] Independent penetration test; findings triaged
 - [ ] OpenID Foundation conformance suite against staging
-- [ ] Consent screen before releasing contact claims; organization invitations and roles
+- [x] Consent screen before releasing contact claims; organization invitations and roles
 - [ ] Risk engine beyond rate limits (step-up, review queue)
 - [ ] Restore rehearsal and key-rotation rehearsal completed
 - [ ] On-call rota, status page, incident and customer-communication process
 - [ ] Privacy notice, retention schedule, subprocessors list
-- [ ] Pin GitHub Actions to commit SHAs and enable Dependabot
+- [ ] Pin GitHub Actions to commit SHAs (Dependabot configured in `.github/dependabot.yml`)

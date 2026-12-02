@@ -65,12 +65,12 @@ jobs:
           tags: ${{ steps.ecr.outputs.registry }}/authaas/${{ matrix.app }}:${{ env.IMAGE_TAG }}
           cache-from: type=gha,scope=${{ matrix.app }}
           cache-to: type=gha,mode=max,scope=${{ matrix.app }}
-      - name: Block on critical vulnerabilities before pushing
+      - name: Block on critical/high vulnerabilities before pushing
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
         with:
           scan-type: image
           image-ref: ${{ steps.ecr.outputs.registry }}/authaas/${{ matrix.app }}:${{ env.IMAGE_TAG }}
-          severity: CRITICAL
+          severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: '1'
       - run: docker push "${{ steps.ecr.outputs.registry }}/authaas/${{ matrix.app }}:${{ env.IMAGE_TAG }}"
@@ -136,13 +136,13 @@ jobs:
             NEXT_PUBLIC_SECURITY_EMAIL=${{ vars.WEB_SECURITY_EMAIL }}
           cache-from: type=gha,scope=web-${{ env.TARGET }}
           cache-to: type=gha,mode=max,scope=web-${{ env.TARGET }}
-      - name: Block on critical vulnerabilities before pushing (website)
+      - name: Block on critical/high vulnerabilities before pushing (website)
         if: steps.web.outputs.exists != 'true'
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
         with:
           scan-type: image
           image-ref: ${{ steps.web.outputs.image }}
-          severity: CRITICAL
+          severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: '1'
       - if: steps.web.outputs.exists != 'true'

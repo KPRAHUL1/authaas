@@ -372,6 +372,8 @@ model SigningKey {
   createdAt           DateTime         @default(now())
   retiredAt           DateTime?
 
+  // At most one ACTIVE signing key at a time: a partial unique index created in raw SQL
+  // (migration 20261201090000_signing_key_active_unique), which Prisma cannot express.
   @@index([status])
   @@map("signing_keys")
 }
