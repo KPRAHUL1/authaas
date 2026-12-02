@@ -5,7 +5,7 @@
 #   docker run --rm -e DATABASE_URL=... authaas-api node_modules/.bin/prisma migrate deploy \
 #     --schema node_modules/@authaas/db/prisma/schema.prisma
 
-FROM node:22.23.4-alpine AS build
+FROM node:26.13.1-alpine AS build
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
 RUN npm install -g pnpm@11.3.0
 WORKDIR /repo
@@ -15,7 +15,7 @@ RUN pnpm turbo run build --filter=@authaas/api...
 # Self-contained production tree: the API, its workspace packages and prod dependencies only.
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm --filter @authaas/api deploy --prod --legacy /out
 
-FROM node:22.23.4-alpine AS runtime
+FROM node:26.13.1-alpine AS runtime
 # Patch OS packages; drop npm/corepack (not needed at runtime, and a CVE source).
 RUN apk upgrade --no-cache \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
