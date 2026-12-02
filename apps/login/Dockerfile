@@ -4,7 +4,7 @@
 #   docker build -f apps/login/Dockerfile -t authaas-login .
 
 # Debian (glibc) build stage: Rollup's musl binary fails to parse react-dom on Alpine.
-FROM node:22.23.4-slim AS build
+FROM node:26.13.1-slim AS build
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
 RUN npm install -g pnpm@11.3.0
 WORKDIR /repo
