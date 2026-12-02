@@ -4,7 +4,7 @@
 # URLs shown on the site are baked in at build time:
 #   --build-arg NEXT_PUBLIC_PORTAL_URL=https://portal.example.com (see apps/web/src/site.ts)
 
-FROM node:22.23.4-alpine AS build
+FROM node:26.13.1-alpine AS build
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH NEXT_TELEMETRY_DISABLED=1
 RUN npm install -g pnpm@11.3.0
 WORKDIR /repo
