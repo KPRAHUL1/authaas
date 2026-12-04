@@ -1,7 +1,19 @@
 {
   "name": "@authaas/sdk-node",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "AuthaaS server-side SDK: hosted login with OIDC Authorization Code + PKCE.",
+  "keywords": [
+    "authaas",
+    "authora",
+    "passwordless",
+    "passkeys",
+    "webauthn",
+    "fido2",
+    "oidc",
+    "oauth2",
+    "pkce",
+    "authentication"
+  ],
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -12,10 +24,20 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/KPRAHUL1/authaas.git",
+    "directory": "packages/sdk-node"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "prepublishOnly": "pnpm build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src"
   },
