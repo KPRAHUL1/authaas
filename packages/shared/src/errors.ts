@@ -22,6 +22,7 @@ export const ErrorCodes = {
   DOMAIN_VERIFICATION_FAILED: 'domain_verification_failed',
   ACCESS_BLOCKED: 'access_blocked',
   LAST_OWNER: 'last_owner',
+  RISK_STEP_UP_REQUIRED: 'risk_step_up_required',
   INTERNAL: 'internal_error',
 } as const;
 

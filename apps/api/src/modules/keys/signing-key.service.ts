@@ -4,7 +4,7 @@ import { exportJWK, generateKeyPair, type JWK } from 'jose';
 import { ENV, type Env } from '../../config/env.js';
 import { randomToken } from '../../common/crypto.js';
 import { PrismaService } from '../../infra/prisma.service.js';
-import { KmsKeyEncrypter, LocalKeyEncrypter, type KeyEncrypter } from './key-encrypter.js';
+import { createKeyEncrypter, type KeyEncrypter } from './key-encrypter.js';
 
 const ALG = 'RS256';
 /** Postgres advisory lock key for serializing active-key creation and rotation. */
@@ -25,10 +25,7 @@ export class SigningKeyService {
     private readonly prisma: PrismaService,
     @Inject(ENV) env: Env,
   ) {
-    this.encrypter =
-      env.KEY_ENCRYPTION_PROVIDER === 'kms'
-        ? new KmsKeyEncrypter(env.KMS_KEY_ID!)
-        : new LocalKeyEncrypter(env.KEY_ENCRYPTION_KEY!);
+    this.encrypter = createKeyEncrypter(env);
   }
 
   /** Private JWKs for the OIDC provider, ACTIVE first (it signs with the first match). */

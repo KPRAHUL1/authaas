@@ -84,26 +84,29 @@ export class UserService {
 
   /** Revokes a passkey. Refuses to remove the last one, which would lock the user out. */
   async revokePasskey(userId: string, passkeyId: string) {
-    return this.prisma.$transaction(async (tx) => {
-      // Locks the user row so concurrent removals count passkeys one after another.
-      await tx.$executeRaw`SELECT 1 FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
-      const active = await tx.passkeyCredential.findMany({
-        where: { userId, revokedAt: null },
-        select: { id: true },
-      });
-      if (!active.some((p) => p.id === passkeyId)) throw AppError.notFound('Passkey');
-      if (active.length === 1) {
-        throw new AppError(
-          ErrorCodes.LAST_PASSKEY,
-          'Add another passkey before removing your last one.',
-          HttpStatus.CONFLICT,
-        );
-      }
-      await tx.passkeyCredential.update({
-        where: { id: passkeyId },
-        data: { revokedAt: new Date() },
-      });
-    });
+    return this.prisma.$transaction(
+      async (tx) => {
+        // Locks the user row so concurrent removals count passkeys one after another.
+        await tx.$executeRaw`SELECT 1 FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+        const active = await tx.passkeyCredential.findMany({
+          where: { userId, revokedAt: null },
+          select: { id: true },
+        });
+        if (!active.some((p) => p.id === passkeyId)) throw AppError.notFound('Passkey');
+        if (active.length === 1) {
+          throw new AppError(
+            ErrorCodes.LAST_PASSKEY,
+            'Add another passkey before removing your last one.',
+            HttpStatus.CONFLICT,
+          );
+        }
+        await tx.passkeyCredential.update({
+          where: { id: passkeyId },
+          data: { revokedAt: new Date() },
+        });
+      },
+      { maxWait: 10_000, timeout: 10_000 },
+    );
   }
 
   async renamePasskey(userId: string, passkeyId: string, label: string) {

@@ -27,6 +27,7 @@ export const toApplicationView = (app: Application) => ({
   redirectUris: app.redirectUris,
   postLogoutRedirectUris: app.postLogoutRedirectUris,
   allowedOrigins: app.allowedOrigins,
+  scopes: app.scopes,
   createdAt: app.createdAt,
   updatedAt: app.updatedAt,
 });
@@ -112,10 +113,11 @@ export class ApplicationService {
     return app;
   }
 
-  /** Returns the plaintext secret exactly once, for confidential (WEB) clients. */
+  /** Returns the plaintext secret exactly once, for confidential (WEB, M2M) clients. */
   async create(organizationId: string, input: CreateApplicationInput) {
     if (input.type === 'API')
       return { app: await this.createApi(organizationId, input), clientSecret: null };
+    if (input.type === 'M2M') return this.createM2m(organizationId, input);
     validateRedirectUris(input.redirectUris, input.type, input.environment, this.tryCallbackUri);
     const secret = input.type === 'WEB' ? randomToken(32) : null;
     const app = await this.prisma.application.create({
@@ -130,6 +132,29 @@ export class ApplicationService {
         redirectUris: input.redirectUris,
         postLogoutRedirectUris: input.postLogoutRedirectUris,
         allowedOrigins: input.allowedOrigins,
+      },
+    });
+    return { app, clientSecret: secret };
+  }
+
+  private async createM2m(
+    organizationId: string,
+    input: Extract<CreateApplicationInput, { type: 'M2M' }>,
+  ) {
+    const secret = randomToken(32);
+    const app = await this.prisma.application.create({
+      data: {
+        organizationId,
+        name: input.name,
+        type: 'M2M',
+        environment: input.environment,
+        clientId: `m2m_${randomToken(16)}`,
+        clientSecretHash: sha256(secret),
+        secretRotatedAt: new Date(),
+        redirectUris: [],
+        postLogoutRedirectUris: [],
+        allowedOrigins: [],
+        scopes: [...new Set(input.scopes)],
       },
     });
     return { app, clientSecret: secret };
@@ -206,21 +231,33 @@ export class ApplicationService {
     const app = await this.get(organizationId, id);
     if (app.type === 'API') {
       if (
+        [input.redirectUris, input.postLogoutRedirectUris, input.allowedOrigins, input.scopes].some(
+          (v) => v !== undefined && v.length > 0,
+        )
+      )
+        throw invalid('An API has no redirect URIs, origins or scopes; only its name can change');
+    } else if (app.type === 'M2M') {
+      if (
         [input.redirectUris, input.postLogoutRedirectUris, input.allowedOrigins].some(
           (v) => v?.length,
         )
       )
-        throw invalid('An API has no redirect URIs or origins; only its name can change');
-    } else if (input.redirectUris) {
-      validateRedirectUris(input.redirectUris, app.type, app.environment, this.tryCallbackUri);
+        throw invalid('An M2M client has no redirect URIs or origins');
+    } else {
+      if (input.scopes !== undefined) throw invalid('Only M2M clients configure grant scopes');
+      if (input.redirectUris) {
+        validateRedirectUris(input.redirectUris, app.type, app.environment, this.tryCallbackUri);
+      }
     }
-    return this.prisma.application.update({ where: { id: app.id }, data: input });
+    const data =
+      input.scopes !== undefined ? { ...input, scopes: [...new Set(input.scopes)] } : input;
+    return this.prisma.application.update({ where: { id: app.id }, data });
   }
 
   async rotateSecret(organizationId: string, id: string) {
     const app = await this.get(organizationId, id);
-    if (app.type !== 'WEB')
-      throw invalid('Only web (confidential) applications have a client secret');
+    if (app.type !== 'WEB' && app.type !== 'M2M')
+      throw invalid('Only confidential (web and M2M) applications have a client secret');
     const secret = randomToken(32);
     const updated = await this.prisma.application.update({
       where: { id: app.id },

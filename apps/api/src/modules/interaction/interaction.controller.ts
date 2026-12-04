@@ -15,6 +15,7 @@ import {
   ErrorCodes,
   otpCodeSchema,
   recoveryCodeSchema,
+  riskVerifySchema,
   signupStartSchema,
   startContactVerificationSchema,
 } from '@authaas/shared';
@@ -36,11 +37,27 @@ import {
   type OtpTarget,
 } from '../identity/index.js';
 import { BLOCKED_REASON, OidcService } from '../oidc/index.js';
+import { RiskService } from '../risk/index.js';
+import { WebhookService } from '../webhooks/index.js';
 import { credentialBody, loginOptionsBody, loginVerifyBody } from './credential.js';
 
 const STATE_TTL_SECONDS = 600;
 const MINUTE = 60;
 const DAY = 24 * 60 * MINUTE;
+
+interface PendingRiskStepUp {
+  userId: string;
+  assessmentId: string;
+  action: string;
+}
+
+const maskContact = (type: 'EMAIL' | 'PHONE', value: string): string => {
+  if (type === 'EMAIL') {
+    const [local = '', domain = ''] = value.split('@');
+    return `${local.slice(0, 1)}***@${domain}`;
+  }
+  return `${value.slice(0, 3)}***${value.slice(-2)}`;
+};
 
 interface SignupState {
   userHandle: string;
@@ -103,6 +120,8 @@ export class InteractionController {
     private readonly limiter: RateLimiter,
     private readonly audit: AuditService,
     private readonly consents: ConsentService,
+    private readonly risk: RiskService,
+    private readonly webhooks: WebhookService,
   ) {}
 
   @Get()
@@ -193,6 +212,7 @@ export class InteractionController {
         credential as unknown as AuthenticationResponseJSON,
       );
     } catch (err) {
+      await this.risk.recordFailure({ ip: this.ip(req) });
       await this.audit.record({
         action: 'auth.passkey_login',
         outcome: 'FAILURE',
@@ -206,7 +226,111 @@ export class InteractionController {
       throw err;
     }
     await this.cancelPendingRecovery(req, userId, 'passkey');
+
+    const clientId = String(details.params.client_id);
+    const app = await this.prisma.application.findUnique({
+      where: { clientId },
+      include: { organization: { select: { name: true } } },
+    });
+    if (app && !app.firstParty && (await this.oidc.isBlocked(app.organizationId, userId))) {
+      await this.audit.record({
+        action: 'auth.blocked',
+        outcome: 'DENIED',
+        actorUserId: userId,
+        organizationId: app.organizationId,
+        metadata: { clientId, via: 'auth.passkey_login' },
+        meta: requestMeta(req),
+      });
+      throw blocked(app.organization.name);
+    }
+
+    const contacts = await this.users.listContacts(userId);
+    const contact = contacts.find((c) => c.type === 'EMAIL') ?? contacts[0];
+    const subject =
+      app && !app.firstParty ? this.oidc.subjectFor(app.organizationId, userId) : null;
+    const assessment = await this.risk.assessLogin({
+      userId,
+      organizationId: app?.organizationId ?? null,
+      subject,
+      clientId,
+      req,
+      hasVerifiedContact: Boolean(contact),
+    });
+
+    if (assessment.action === 'STEP_UP' && contact) {
+      await this.redis.putJson(
+        `ix:risk:${uid}`,
+        {
+          userId,
+          assessmentId: assessment.id,
+          action: 'auth.passkey_login',
+        } satisfies PendingRiskStepUp,
+        STATE_TTL_SECONDS,
+      );
+      await this.otp.send(
+        `risk:${uid}`,
+        { type: contact.type, value: contact.value, userId },
+        'sign-in verification',
+      );
+      await this.audit.record({
+        action: 'auth.risk_step_up_challenged',
+        outcome: 'SUCCESS',
+        actorUserId: userId,
+        organizationId: app?.organizationId,
+        metadata: { clientId, assessmentId: assessment.id, score: assessment.score },
+        meta: requestMeta(req),
+      });
+      return {
+        stepUpRequired: true as const,
+        channel: contact.type,
+        maskedTarget: maskContact(contact.type, contact.value),
+        score: assessment.score,
+        signals: assessment.signals,
+      };
+    }
+
     return this.finishLogin(req, res, details, userId, 'auth.passkey_login');
+  }
+
+  @Post('login/risk-verify')
+  @HttpCode(200)
+  async loginRiskVerify(
+    @Param('uid') uid: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const details = await this.interaction(uid, req, res);
+    await this.limiter.consume({
+      name: 'login:risk-verify',
+      key: this.ip(req),
+      max: 10,
+      windowSeconds: MINUTE,
+    });
+    const { code } = parse(riskVerifySchema, body);
+    const pending = await this.redis.getJson<PendingRiskStepUp>(`ix:risk:${uid}`);
+    if (!pending) throw expired();
+
+    try {
+      await this.otp.verify(`risk:${uid}`, code);
+    } catch (err) {
+      await this.risk.recordFailure({ userId: pending.userId, ip: this.ip(req) });
+      await this.audit.record({
+        action: 'auth.risk_step_up',
+        outcome: 'FAILURE',
+        actorUserId: pending.userId,
+        metadata: {
+          clientId: String(details.params.client_id),
+          assessmentId: pending.assessmentId,
+        },
+        meta: requestMeta(req),
+      });
+      throw err;
+    }
+
+    await this.redis.del(`ix:risk:${uid}`);
+    await this.risk.completeStepUp(pending.assessmentId);
+    return this.finishLogin(req, res, details, pending.userId, pending.action);
   }
 
   // ─── Passkey-first sign-up ────────────────────────────────────────────────
@@ -707,12 +831,11 @@ export class InteractionController {
       });
       throw blocked(app.organization.name);
     }
-    if (app && !app.firstParty) {
-      await this.users.linkOrganization(
-        app.organizationId,
-        userId,
-        this.oidc.subjectFor(app.organizationId, userId),
-      );
+    const meta = requestMeta(req);
+    const subject =
+      app && !app.firstParty ? this.oidc.subjectFor(app.organizationId, userId) : null;
+    if (app && !app.firstParty && subject) {
+      await this.users.linkOrganization(app.organizationId, userId, subject);
     }
     const redirectTo = await this.interactionResult(
       req,
@@ -726,8 +849,17 @@ export class InteractionController {
       actorUserId: userId,
       organizationId: app?.organizationId,
       metadata: { clientId },
-      meta: requestMeta(req),
+      meta,
     });
+    if (app && !app.firstParty && subject) {
+      this.webhooks.emit(app.organizationId, 'auth.login', {
+        subject,
+        clientId,
+        via: action,
+        ip: meta.ip ?? null,
+        userAgent: meta.userAgent ?? null,
+      });
+    }
     return { redirectTo };
   }
 

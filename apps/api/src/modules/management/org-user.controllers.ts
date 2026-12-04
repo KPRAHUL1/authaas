@@ -15,6 +15,7 @@ import { requestMeta } from '../../common/request-meta.js';
 import { parse } from '../../common/validation.js';
 import { AuditService } from '../audit/index.js';
 import { StepUpService } from '../identity/index.js';
+import { WebhookService } from '../webhooks/index.js';
 import { AccessTokenGuard, OrgMemberGuard } from './guards.js';
 import { OrgUserService } from './org-user.service.js';
 import { atLeast, RequireRole, RolesGuard } from './permissions.js';
@@ -33,6 +34,7 @@ export class OrgUsersController {
     private readonly users: OrgUserService,
     private readonly stepUp: StepUpService,
     private readonly audit: AuditService,
+    private readonly webhooks: WebhookService,
   ) {}
 
   @Get()
@@ -54,6 +56,7 @@ export class OrgUsersController {
     await this.guard(req, sub);
     const grants = await this.users.revoke(orgId(req), sub);
     await this.record(req, 'org_user.revoked', sub, { grants });
+    this.webhooks.emit(orgId(req), 'org_user.revoked', { subject: sub, revokedGrants: grants });
     return { revokedGrants: grants };
   }
 
@@ -64,6 +67,7 @@ export class OrgUsersController {
     await this.guard(req, sub);
     await this.users.setBlocked(orgId(req), sub, true);
     await this.record(req, 'org_user.blocked', sub);
+    this.webhooks.emit(orgId(req), 'org_user.blocked', { subject: sub });
   }
 
   @Post(':sub/unblock')
@@ -73,6 +77,7 @@ export class OrgUsersController {
     await this.guard(req, sub);
     await this.users.setBlocked(orgId(req), sub, false);
     await this.record(req, 'org_user.unblocked', sub);
+    this.webhooks.emit(orgId(req), 'org_user.unblocked', { subject: sub });
   }
 
   /** "Remove from this organization": revoke, delete its consents, block. Not a deletion. */

@@ -47,6 +47,7 @@ import {
   UserService,
 } from '../identity/index.js';
 import { OidcService, SessionService } from '../oidc/index.js';
+import { WebhookService } from '../webhooks/index.js';
 import { AccountService } from './account.service.js';
 import { ApplicationService, toApplicationView } from './application.service.js';
 import { AccessTokenGuard, OrgMemberGuard } from './guards.js';
@@ -90,6 +91,8 @@ export class MeController {
     private readonly consents: ConsentService,
     private readonly sessions: SessionService,
     private readonly account: AccountService,
+    private readonly oidc: OidcService,
+    private readonly webhooks: WebhookService,
   ) {}
 
   @Get()
@@ -309,15 +312,26 @@ export class MeController {
   @Delete('consents/:clientId')
   @HttpCode(204)
   async revokeConsent(@Req() req: Request, @Param('clientId') clientId: string) {
+    const app = await this.prisma.application.findUnique({
+      where: { clientId },
+      select: { organizationId: true },
+    });
     if (!(await this.consents.revoke(userId(req), clientId))) throw AppError.notFound('Consent');
     await this.audit.record({
       action: 'consent.revoked',
       outcome: 'SUCCESS',
+      organizationId: app?.organizationId,
       actorUserId: userId(req),
       targetType: 'application',
       targetId: clientId,
       meta: requestMeta(req),
     });
+    if (app) {
+      this.webhooks.emit(app.organizationId, 'consent.revoked', {
+        subject: this.oidc.subjectFor(app.organizationId, userId(req)),
+        clientId,
+      });
+    }
   }
 
   /** Provider sessions ("Active sessions & devices"); `current` is the one making the call. */
@@ -650,7 +664,7 @@ export class ApplicationsController {
       windowSeconds: 600,
     });
     const result =
-      app.type === 'API' || app.firstParty
+      app.type === 'API' || app.type === 'M2M' || app.firstParty
         ? null
         : await this.oidc.redeemTrySignIn({
             code,

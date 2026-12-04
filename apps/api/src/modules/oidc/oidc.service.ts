@@ -189,6 +189,7 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
       ttl: {
         // A resource server's own lifetime wins (a plain number here would override it).
         AccessToken: (_ctx, token) => token.resourceServer?.accessTokenTTL ?? 10 * MINUTE,
+        ClientCredentials: (_ctx, token) => token.resourceServer?.accessTokenTTL ?? 15 * MINUTE,
         AuthorizationCode: MINUTE,
         IdToken: 60 * MINUTE,
         Interaction: 10 * MINUTE,
@@ -198,6 +199,7 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
       },
       features: {
         devInteractions: { enabled: false },
+        clientCredentials: { enabled: true },
         revocation: { enabled: true },
         rpInitiatedLogout: {
           enabled: true,
@@ -221,7 +223,7 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
           defaultResource: (_ctx, client) =>
             (isFirstParty(client as never) ? audience : undefined) as string,
           useGrantedResource: () => true,
-          getResourceServerInfo: async (_ctx, resourceIndicator, client) => {
+          getResourceServerInfo: async (ctx, resourceIndicator, client) => {
             const metadata = client as unknown as Record<string, unknown>;
             if (resourceIndicator === audience) {
               if (!isFirstParty(metadata)) throw new errors.InvalidTarget();
@@ -247,8 +249,20 @@ export class OidcService implements OnModuleInit, OnModuleDestroy {
                   select: { identifier: true },
                 });
             if (!api?.identifier) throw new errors.InvalidTarget();
+            const isM2m = metadata['client_type'] === 'M2M';
+            const allowedList = Array.isArray(metadata['allowed_scopes'])
+              ? (metadata['allowed_scopes'] as string[])
+              : [];
+            if (isM2m) {
+              const allowedSet = new Set(allowedList);
+              for (const requested of ctx.oidc.requestParamScopes) {
+                if (!allowedSet.has(requested)) {
+                  throw new errors.InvalidScope('requested scope is not allowed', requested);
+                }
+              }
+            }
             return {
-              scope: API_SCOPES,
+              scope: isM2m ? allowedList.join(' ') : API_SCOPES,
               audience: api.identifier,
               accessTokenTTL: 15 * MINUTE,
               accessTokenFormat: 'jwt',

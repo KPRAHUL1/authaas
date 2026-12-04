@@ -3,7 +3,13 @@ import type { Prisma } from '@authaas/db';
 import { PrismaService } from '../../infra/prisma.service.js';
 
 /** Models that name the client they were issued to (`payload.clientId`). */
-const CLIENT_MODELS = ['Grant', 'RefreshToken', 'AccessToken', 'AuthorizationCode'];
+const CLIENT_MODELS = [
+  'Grant',
+  'RefreshToken',
+  'AccessToken',
+  'AuthorizationCode',
+  'ClientCredentials',
+];
 
 interface SessionPayload {
   uid?: string;

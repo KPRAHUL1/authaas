@@ -19,11 +19,18 @@ import { StepUpService } from '../src/modules/identity/index.js';
 import { TXT_LOOKUP, type TxtLookup } from '../src/modules/management/index.js';
 import { SigningKeyService } from '../src/modules/keys/index.js';
 import { NotificationService } from '../src/modules/notifications/index.js';
+import { WEBHOOK_FETCH, WebhookService, type WebhookFetch } from '../src/modules/webhooks/index.js';
 
 export interface SentMessage {
   channel: string;
   to: string;
   text: string;
+}
+
+export interface WebhookCall {
+  url: string;
+  headers: Record<string, string>;
+  body: string;
 }
 
 /**
@@ -33,6 +40,21 @@ export interface SentMessage {
 export async function createTestApp() {
   const sent: SentMessage[] = [];
   const dns = new Map<string, string[] | NodeJS.ErrnoException>();
+  const webhookCalls: WebhookCall[] = [];
+  let webhookHandler: ((url: string, init?: RequestInit) => Promise<Response> | Response) | null =
+    null;
+  const webhookFetch: WebhookFetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    const rawHeaders = new Headers(init?.headers);
+    const headers: Record<string, string> = {};
+    rawHeaders.forEach((v, k) => {
+      headers[k.toLowerCase()] = v;
+    });
+    const body = typeof init?.body === 'string' ? init.body : '';
+    webhookCalls.push({ url, headers, body });
+    if (webhookHandler) return webhookHandler(url, init);
+    return new Response(JSON.stringify({ received: true }), { status: 200 });
+  };
   const lookup: TxtLookup = async (name) => {
     const answer = dns.get(name) ?? Object.assign(new Error('no data'), { code: 'ENODATA' });
     if (answer instanceof Error) throw answer;
@@ -48,6 +70,8 @@ export async function createTestApp() {
     })
     .overrideProvider(TXT_LOOKUP)
     .useValue(lookup)
+    .overrideProvider(WEBHOOK_FETCH)
+    .useValue(webhookFetch)
     .compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>({ bodyParser: false });
   configureApp(app);
@@ -56,6 +80,7 @@ export async function createTestApp() {
   const prisma = app.get(PrismaService);
   const redis = app.get(RedisService);
   const keys = app.get(SigningKeyService);
+  const webhooks = app.get(WebhookService);
 
   return {
     app,
@@ -63,15 +88,24 @@ export async function createTestApp() {
     redis,
     sent,
     dns,
+    webhooks,
+    webhookCalls,
+    setWebhookHandler(fn: typeof webhookHandler) {
+      webhookHandler = fn;
+    },
     http: () => request(app.getHttpServer()),
     /** Truncates every table (TRUNCATE bypasses the append-only audit trigger by design). */
     async reset() {
+      await webhooks.flush();
       await prisma.$executeRawUnsafe(`TRUNCATE TABLE users, organizations, applications, oidc_payloads,
         audit_events, memberships, organization_users, passkey_credentials, verified_contacts,
-        user_consents, invitations, organization_domains, session_activity CASCADE`);
+        user_consents, invitations, organization_domains, session_activity,
+        webhook_endpoints, webhook_deliveries, risk_assessments CASCADE`);
       await redis.flushdb();
       sent.length = 0;
       dns.clear();
+      webhookCalls.length = 0;
+      webhookHandler = null;
     },
     async user(displayName = 'Test User') {
       return prisma.user.create({ data: { userHandle: randomBytes(32), displayName } });

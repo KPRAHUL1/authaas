@@ -46,7 +46,7 @@ export type OrgUserQuery = z.infer<typeof orgUserQuerySchema>;
 
 /** Applications that sign users in (OIDC clients). */
 export const clientTypeSchema = z.enum(['WEB', 'SPA', 'NATIVE']);
-export const applicationTypeSchema = z.enum([...clientTypeSchema.options, 'API']);
+export const applicationTypeSchema = z.enum([...clientTypeSchema.options, 'API', 'M2M']);
 export const environmentSchema = z.enum(['DEVELOPMENT', 'PRODUCTION']);
 
 const clientApplicationSchema = z.object({
@@ -95,9 +95,24 @@ const apiResourceSchema = z.object({
   identifier: apiIdentifierSchema,
 });
 
+const scopeNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .regex(/^[a-z0-9:._-]+$/i, 'must be an OAuth scope token without spaces');
+
+const m2mClientSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  type: z.literal('M2M'),
+  environment: environmentSchema.default('DEVELOPMENT'),
+  scopes: z.array(scopeNameSchema).max(50).default([]),
+});
+
 export const createApplicationSchema = z.discriminatedUnion('type', [
   clientApplicationSchema,
   apiResourceSchema,
+  m2mClientSchema,
 ]);
 export type CreateApplicationInput = z.infer<typeof createApplicationSchema>;
 
@@ -109,6 +124,7 @@ export const updateApplicationSchema = z.object({
   redirectUris: clientApplicationSchema.shape.redirectUris.optional(),
   postLogoutRedirectUris: z.array(exactUri).max(20).optional(),
   allowedOrigins: z.array(origin).max(20).optional(),
+  scopes: z.array(scopeNameSchema).max(50).optional(),
 });
 export type UpdateApplicationInput = z.infer<typeof updateApplicationSchema>;
 
@@ -190,3 +206,59 @@ export const inviteMemberSchema = z.object({
 export const changeRoleSchema = z.object({ role: memberRoleSchema });
 
 export const acceptInvitationSchema = z.object({ token: z.string().min(20).max(200) });
+
+export const WEBHOOK_EVENTS = [
+  'auth.login',
+  'org_user.blocked',
+  'org_user.unblocked',
+  'org_user.revoked',
+  'consent.revoked',
+  'auth.risk_flagged',
+] as const;
+
+export const webhookEventSchema = z.enum(WEBHOOK_EVENTS);
+export type WebhookEvent = z.infer<typeof webhookEventSchema>;
+
+const webhookUrlSchema = z
+  .string()
+  .trim()
+  .url()
+  .max(2048)
+  .refine((v) => !v.includes('#'), 'must not contain URL fragments');
+
+export const createWebhookSchema = z.object({
+  url: webhookUrlSchema,
+  description: z.string().trim().max(200).optional(),
+  events: z.array(webhookEventSchema).min(1).max(WEBHOOK_EVENTS.length),
+});
+export type CreateWebhookInput = z.infer<typeof createWebhookSchema>;
+
+export const updateWebhookSchema = z.object({
+  url: webhookUrlSchema.optional(),
+  description: z.string().trim().max(200).nullable().optional(),
+  events: z.array(webhookEventSchema).min(1).max(WEBHOOK_EVENTS.length).optional(),
+  status: z.enum(['ACTIVE', 'DISABLED']).optional(),
+});
+export type UpdateWebhookInput = z.infer<typeof updateWebhookSchema>;
+
+export const webhookDeliveryQuerySchema = z.object({
+  status: z.enum(['PENDING', 'DELIVERED', 'FAILED']).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export type WebhookDeliveryQuery = z.infer<typeof webhookDeliveryQuerySchema>;
+
+export const riskVerifySchema = z.object({
+  code: z.string().regex(/^\d{6}$/),
+});
+
+export const riskEventQuerySchema = z.object({
+  status: z.enum(['OPEN', 'RESOLVED']).optional(),
+  level: z.enum(['LOW', 'MEDIUM', 'HIGH']).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  offset: z.coerce.number().int().min(0).max(100_000).default(0),
+});
+export type RiskEventQuery = z.infer<typeof riskEventQuerySchema>;
+
+export const resolveRiskEventSchema = z.object({
+  note: z.string().trim().max(500).optional(),
+});

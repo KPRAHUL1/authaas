@@ -32,6 +32,7 @@ import {
 type Step =
   | 'loading'
   | 'home'
+  | 'risk-step-up'
   | 'blocked'
   | 'signup'
   | 'add-recovery'
@@ -40,6 +41,8 @@ type Step =
   | 'help'
   | 'done';
 type Redirect = { redirectTo: string };
+type LoginVerifyResult =
+  Redirect | { stepUpRequired: true; channel: 'EMAIL' | 'PHONE'; maskedTarget: string };
 
 const uid = window.location.pathname.match(/^\/interaction\/([^/]+)/)?.[1];
 /** No WebAuthn at all: sign-in and sign-up cannot work here, recovery can only start. */
@@ -58,11 +61,28 @@ export function App() {
   /** Passkey autofill (conditional mediation), and whether this device has a built-in authenticator. */
   const [autofill, setAutofill] = useState(false);
   const [platform, setPlatform] = useState<boolean>();
+  const [riskChallenge, setRiskChallenge] = useState<{
+    channel: 'EMAIL' | 'PHONE';
+    maskedTarget: string;
+  }>();
 
   const go = useCallback((r: Redirect) => {
     setStep('done');
     window.location.assign(r.redirectTo);
   }, []);
+
+  const handleLoginResult = useCallback(
+    (result: LoginVerifyResult) => {
+      if ('stepUpRequired' in result && result.stepUpRequired) {
+        setRiskChallenge({ channel: result.channel, maskedTarget: result.maskedTarget });
+        setError(undefined);
+        setStep('risk-step-up');
+        return;
+      }
+      go(result as Redirect);
+    },
+    [go],
+  );
 
   /** Shows a failure where it belongs: on the form, as a page, or as passkey help. */
   const fail = useCallback((err: unknown) => {
@@ -161,6 +181,7 @@ export function App() {
       {step === 'home' && (
         <Home
           {...props}
+          onVerify={handleLoginResult}
           fail={fail}
           autofill={autofill}
           platform={platform}
@@ -172,6 +193,9 @@ export function App() {
             setStep('help');
           }}
         />
+      )}
+      {step === 'risk-step-up' && riskChallenge && (
+        <RiskStepUp {...props} challenge={riskChallenge} onCancel={home} />
       )}
       {step === 'help' && (
         <PasskeyHelp
@@ -195,12 +219,64 @@ export function App() {
 
 const titles: Record<Exclude<Step, 'loading' | 'done' | 'help'>, (app: string) => string> = {
   home: (app) => `Sign in to ${app}`,
+  'risk-step-up': () => 'Confirm your sign-in',
   blocked: () => 'Access blocked',
   signup: () => 'Create your account',
   'add-recovery': () => 'Add a recovery method',
   recover: () => 'Recover your account',
   consent: (app) => `${app} wants to access your account`,
 };
+
+function RiskStepUp({
+  api,
+  busy,
+  error,
+  run,
+  go,
+  challenge,
+  onCancel,
+}: StepProps & {
+  challenge: { channel: 'EMAIL' | 'PHONE'; maskedTarget: string };
+  onCancel: () => void;
+}) {
+  const [code, setCode] = useState('');
+  const verify = run(async () =>
+    go(await api.post<Redirect>('/login/risk-verify', { code: code.trim() })),
+  );
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void verify();
+  };
+  return (
+    <form className={ui.form} onSubmit={submit}>
+      <p className={ui.text}>
+        We noticed unusual sign-in activity. Enter the 6-digit code sent to{' '}
+        <strong>{challenge.maskedTarget}</strong> ({challenge.channel.toLowerCase()}).
+      </p>
+      <label className={ui.label}>
+        Verification code
+        <input
+          className={ui.input}
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern="[0-9]{6}"
+          maxLength={6}
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          disabled={busy}
+          autoFocus
+        />
+      </label>
+      <button className={ui.primary} type="submit" disabled={busy || !/^\d{6}$/.test(code.trim())}>
+        Confirm sign-in
+      </button>
+      <button className={ui.secondary} type="button" onClick={onCancel} disabled={busy}>
+        Back
+      </button>
+      <ErrorText error={error} />
+    </form>
+  );
+}
 
 function Consent({
   api,
@@ -287,6 +363,7 @@ function Home({
   error,
   run,
   go,
+  onVerify,
   fail,
   autofill,
   platform,
@@ -294,6 +371,7 @@ function Home({
   onRecover,
   onHelp,
 }: StepProps & {
+  onVerify: (result: LoginVerifyResult) => void;
   fail: (err: unknown) => void;
   autofill: boolean;
   platform?: boolean;
@@ -319,7 +397,12 @@ function Home({
       if (!active) return;
       clearTimeout(refresh);
       await run(async () =>
-        go(await api.post<Redirect>('/login/verify', { credential, mediation: 'conditional' })),
+        onVerify(
+          await api.post<LoginVerifyResult>('/login/verify', {
+            credential,
+            mediation: 'conditional',
+          }),
+        ),
       )();
       // Still here: verification failed and the message is shown. Offer autofill again.
       if (active) setRound((r) => r + 1);
@@ -332,7 +415,7 @@ function Home({
       clearTimeout(refresh);
       WebAuthnAbortService.cancelCeremony();
     };
-  }, [api, autofill, round, run, go, fail]);
+  }, [api, autofill, round, run, onVerify, fail]);
 
   const signIn = run(async () => {
     explicit.current = true;
@@ -341,7 +424,7 @@ function Home({
     try {
       const optionsJSON = await api.post<PublicKeyCredentialRequestOptionsJSON>('/login/options');
       const credential = await startAuthentication({ optionsJSON });
-      go(await api.post<Redirect>('/login/verify', { credential }));
+      onVerify(await api.post<LoginVerifyResult>('/login/verify', { credential }));
     } catch (err) {
       explicit.current = false;
       setRound((r) => r + 1);

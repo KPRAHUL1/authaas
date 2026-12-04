@@ -147,11 +147,13 @@ model Organization {
   createdAt  DateTime           @default(now())
   updatedAt  DateTime           @updatedAt
 
-  memberships  Membership[]
-  applications Application[]
-  users        OrganizationUser[]
-  invitations  Invitation[]
-  domains      OrganizationDomain[]
+  memberships     Membership[]
+  applications    Application[]
+  users           OrganizationUser[]
+  invitations     Invitation[]
+  domains         OrganizationDomain[]
+  webhooks        WebhookEndpoint[]
+  riskAssessments RiskAssessment[]
 
   @@map("organizations")
 }
@@ -253,6 +255,8 @@ enum ApplicationType {
   /// Resource server (RFC 8707): never an OIDC client. Receives JWT access tokens whose
   /// `aud` is `identifier`, requested by the organization's own apps. See ADR 0008.
   API
+  /// Machine-to-machine confidential client (`grant_type=client_credentials`).
+  M2M
 }
 
 enum Environment {
@@ -280,6 +284,8 @@ model Application {
   redirectUris           String[]
   postLogoutRedirectUris String[]
   allowedOrigins         String[]
+  /// M2M clients only: optional scope allowlist requested during `client_credentials`.
+  scopes                 String[]          @default([])
   /// Operator-owned client (e.g. developer portal). Receives the global user id as `sub`.
   firstParty             Boolean           @default(false)
   /// API resources only: the resource indicator and access-token audience. Unique across the
@@ -404,4 +410,102 @@ model AuditEvent {
   @@index([organizationId, occurredAt])
   @@index([actorUserId, occurredAt])
   @@map("audit_events")
+}
+
+// ─── Webhooks ────────────────────────────────────────────────────────────────
+
+enum WebhookStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum WebhookDeliveryStatus {
+  PENDING
+  DELIVERED
+  FAILED
+}
+
+model WebhookEndpoint {
+  id              String        @id @default(uuid()) @db.Uuid
+  organizationId  String        @db.Uuid
+  url             String
+  description     String?
+  /// HMAC signing secret (`whsec_...`), encrypted with the key-encryption key.
+  encryptedSecret String
+  events          String[]
+  status          WebhookStatus @default(ACTIVE)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  deliveries   WebhookDelivery[]
+
+  @@index([organizationId])
+  @@map("webhook_endpoints")
+}
+
+model WebhookDelivery {
+  id           String                @id @default(uuid()) @db.Uuid
+  endpointId   String                @db.Uuid
+  event        String
+  payload      Json
+  status       WebhookDeliveryStatus @default(PENDING)
+  attempts     Int                   @default(0)
+  responseCode Int?
+  errorMessage String?
+  deliveredAt  DateTime?
+  createdAt    DateTime              @default(now())
+
+  endpoint WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@index([endpointId, createdAt])
+  @@map("webhook_deliveries")
+}
+
+// ─── Risk Engine ─────────────────────────────────────────────────────────────
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum RiskAction {
+  ALLOW
+  STEP_UP
+  REVIEW
+}
+
+enum RiskStatus {
+  OPEN
+  RESOLVED
+}
+
+model RiskAssessment {
+  id             String     @id @default(uuid()) @db.Uuid
+  organizationId String?    @db.Uuid
+  userId         String?    @db.Uuid
+  /// Pairwise OIDC `sub` for `organizationId` (org-scoped queries never return `userId`).
+  subject        String?
+  clientId       String?
+  score          Int
+  level          RiskLevel
+  action         RiskAction
+  status         RiskStatus @default(OPEN)
+  signals        Json       @default("[]")
+  ip             String?
+  country        String?
+  latitude       Float?
+  longitude      Float?
+  userAgent      String?
+  resolvedNote   String?
+  resolvedById   String?    @db.Uuid
+  resolvedAt     DateTime?
+  createdAt      DateTime   @default(now())
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status, createdAt])
+  @@index([userId, createdAt])
+  @@map("risk_assessments")
 }

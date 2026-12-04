@@ -2437,7 +2437,7 @@
         ],
         "operationId": "applications.create",
         "summary": "Create an application",
-        "description": "A WEB, SPA or NATIVE client, or an API resource. Redirect URIs are exact (no wildcards); production web apps need https; all redirect URIs share one host. An https API identifier must be on a verified domain; a URN must start with `urn:<organization slug>:`. WEB apps receive `clientSecret` once.",
+        "description": "A WEB, SPA, NATIVE or M2M client, or an API resource. Redirect URIs are exact (no wildcards); production web apps need https; all redirect URIs share one host. An https API identifier must be on a verified domain; a URN must start with `urn:<organization slug>:`. WEB and M2M apps receive `clientSecret` once.",
         "x-required-role": "ADMIN",
         "x-step-up": "never",
         "x-rate-limited": false,
@@ -2862,7 +2862,7 @@
         ],
         "operationId": "applications.rotateSecret",
         "summary": "Rotate the client secret",
-        "description": "WEB apps only. The old secret stops working immediately; the new one is shown once.",
+        "description": "Confidential clients (WEB and M2M) only. The old secret stops working immediately; the new one is shown once.",
         "x-required-role": "ADMIN",
         "x-step-up": "always",
         "x-rate-limited": false,
@@ -3735,6 +3735,266 @@
         }
       }
     },
+    "/v1/organizations/{orgId}/risk-events": {
+      "get": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.listRiskEvent",
+        "summary": "List risk assessments",
+        "description": "Organization sign-in risk assessments, addressed by pairwise `subject` (never global user ID).",
+        "x-required-role": "MEMBER",
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/risk.controllers.ts RiskController.list",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Filter by OPEN or RESOLVED.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "RESOLVED"
+              ]
+            }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "required": false,
+            "description": "Filter by LOW, MEDIUM or HIGH.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "LOW",
+                "MEDIUM",
+                "HIGH"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Maximum events to return (1-100, default 50).",
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Pagination offset.",
+            "schema": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskEventPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: The query is invalid; `details` lists the parameters.",
+            "x-error-codes": [
+              {
+                "code": "validation_failed",
+                "description": "The query is invalid; `details` lists the parameters."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed).",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{orgId}/risk-events/{id}/resolve": {
+      "post": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.resolveRiskEvent",
+        "summary": "Resolve a risk event",
+        "description": "Marks a flagged sign-in risk assessment as reviewed/resolved.",
+        "x-required-role": "ADMIN",
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/risk.controllers.ts RiskController.resolve",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveRiskEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: The body is invalid; `details` lists the fields.",
+            "x-error-codes": [
+              {
+                "code": "validation_failed",
+                "description": "The body is invalid; `details` lists the fields."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Requires ADMIN or OWNER.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires ADMIN or OWNER."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed). `not_found`: No such risk event in this organization.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              },
+              {
+                "code": "not_found",
+                "description": "No such risk event in this organization."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/organizations/{orgId}/members": {
       "get": {
         "tags": [
@@ -4521,6 +4781,705 @@
           }
         }
       }
+    },
+    "/v1/organizations/{orgId}/webhooks": {
+      "get": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.listWebhook",
+        "summary": "List webhook endpoints",
+        "description": "Configured HMAC webhook endpoints of the organization.",
+        "x-required-role": "MEMBER",
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/webhook.controllers.ts WebhooksController.list",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WebhookEndpoint"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed).",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.createWebhook",
+        "summary": "Create a webhook endpoint",
+        "description": "Registers an HTTPS webhook endpoint (localhost HTTP is allowed in development). Returns the `whsec_...` signing secret once.",
+        "x-required-role": "ADMIN",
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/webhook.controllers.ts WebhooksController.create",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWebhookRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookEndpointWithSecret"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: The body is invalid; `details` lists the fields.",
+            "x-error-codes": [
+              {
+                "code": "validation_failed",
+                "description": "The body is invalid; `details` lists the fields."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Requires ADMIN or OWNER.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires ADMIN or OWNER."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed).",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{orgId}/webhooks/{id}": {
+      "get": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.getWebhook",
+        "summary": "Get a webhook endpoint",
+        "description": "One webhook endpoint of the organization.",
+        "x-required-role": "MEMBER",
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/webhook.controllers.ts WebhooksController.get",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookEndpoint"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed). `not_found`: No such webhook endpoint in this organization.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              },
+              {
+                "code": "not_found",
+                "description": "No such webhook endpoint in this organization."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.updateWebhook",
+        "summary": "Update a webhook endpoint",
+        "description": "Updates URL, description, subscribed events or active status.",
+        "x-required-role": "ADMIN",
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/webhook.controllers.ts WebhooksController.update",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWebhookRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookEndpoint"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: The body is invalid; `details` lists the fields.",
+            "x-error-codes": [
+              {
+                "code": "validation_failed",
+                "description": "The body is invalid; `details` lists the fields."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Requires ADMIN or OWNER.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires ADMIN or OWNER."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed). `not_found`: No such webhook endpoint in this organization.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              },
+              {
+                "code": "not_found",
+                "description": "No such webhook endpoint in this organization."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.removeWebhook",
+        "summary": "Delete a webhook endpoint",
+        "description": "Removes the webhook endpoint and its delivery logs.",
+        "x-required-role": "ADMIN",
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/webhook.controllers.ts WebhooksController.remove",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Requires ADMIN or OWNER.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires ADMIN or OWNER."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed). `not_found`: No such webhook endpoint in this organization.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              },
+              {
+                "code": "not_found",
+                "description": "No such webhook endpoint in this organization."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{orgId}/webhooks/{id}/secret": {
+      "post": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.rotateSecretWebhook",
+        "summary": "Rotate a webhook signing secret",
+        "description": "Generates a new `whsec_...` HMAC signing secret and returns it once.",
+        "x-required-role": "ADMIN",
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/webhook.controllers.ts WebhooksController.rotateSecret",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookSecret"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: Requires ADMIN or OWNER.",
+            "x-error-codes": [
+              {
+                "code": "forbidden",
+                "description": "Requires ADMIN or OWNER."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed). `not_found`: No such webhook endpoint in this organization.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              },
+              {
+                "code": "not_found",
+                "description": "No such webhook endpoint in this organization."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{orgId}/webhooks/{id}/deliveries": {
+      "get": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.deliveriesWebhook",
+        "summary": "List webhook deliveries",
+        "description": "Recent delivery attempts for a webhook endpoint, newest first.",
+        "x-required-role": "MEMBER",
+        "x-step-up": "never",
+        "x-rate-limited": false,
+        "x-source": "apps/api/src/modules/management/webhook.controllers.ts WebhooksController.deliveries",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Filter by delivery outcome.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "DELIVERED",
+                "FAILED"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Maximum deliveries to return (1-100, default 50).",
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WebhookDelivery"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: The query is invalid; `details` lists the parameters.",
+            "x-error-codes": [
+              {
+                "code": "validation_failed",
+                "description": "The query is invalid; `details` lists the parameters."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: Missing, invalid, expired or revoked access token.",
+            "x-error-codes": [
+              {
+                "code": "unauthenticated",
+                "description": "Missing, invalid, expired or revoked access token."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: Not a member of this organization (never 403, so ids cannot be probed). `not_found`: No such webhook endpoint in this organization.",
+            "x-error-codes": [
+              {
+                "code": "not_found",
+                "description": "Not a member of this organization (never 403, so ids cannot be probed)."
+              },
+              {
+                "code": "not_found",
+                "description": "No such webhook endpoint in this organization."
+              }
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4962,7 +5921,8 @@
               "WEB",
               "SPA",
               "NATIVE",
-              "API"
+              "API",
+              "M2M"
             ]
           },
           "environment": {
@@ -5021,6 +5981,12 @@
               "type": "string"
             }
           },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -5043,6 +6009,7 @@
           "redirectUris",
           "postLogoutRedirectUris",
           "allowedOrigins",
+          "scopes",
           "createdAt",
           "updatedAt"
         ],
@@ -5064,7 +6031,8 @@
               "WEB",
               "SPA",
               "NATIVE",
-              "API"
+              "API",
+              "M2M"
             ]
           },
           "environment": {
@@ -5123,6 +6091,12 @@
               "type": "string"
             }
           },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -5132,7 +6106,7 @@
             "format": "date-time"
           },
           "clientSecret": {
-            "description": "WEB apps only. Shown once: only its hash is stored.",
+            "description": "WEB and M2M apps only. Shown once: only its hash is stored.",
             "type": [
               "string",
               "null"
@@ -5152,6 +6126,7 @@
           "redirectUris",
           "postLogoutRedirectUris",
           "allowedOrigins",
+          "scopes",
           "createdAt",
           "updatedAt",
           "clientSecret"
@@ -5376,6 +6351,39 @@
               "type",
               "identifier"
             ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 100
+              },
+              "type": {
+                "type": "string",
+                "const": "M2M"
+              },
+              "environment": {
+                "default": "DEVELOPMENT",
+                "$ref": "#/components/schemas/Environment"
+              },
+              "scopes": {
+                "default": [],
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9:._-]+$"
+                }
+              }
+            },
+            "required": [
+              "name",
+              "type"
+            ]
           }
         ],
         "description": "Redirect URIs are absolute and matched exactly: no wildcards or fragments. Allowed origins are bare origins (scheme://host[:port])."
@@ -5391,6 +6399,32 @@
         },
         "required": [
           "name"
+        ]
+      },
+      "CreateWebhookRequest": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2048,
+            "format": "uri"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "events": {
+            "minItems": 1,
+            "maxItems": 6,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebhookEvent"
+            }
+          }
+        },
+        "required": [
+          "url",
+          "events"
         ]
       },
       "DeleteAccountRequest": {
@@ -5515,6 +6549,7 @@
                   "domain_verification_failed",
                   "access_blocked",
                   "last_owner",
+                  "risk_step_up_required",
                   "internal_error"
                 ],
                 "description": "Stable, machine-readable; safe to branch on."
@@ -6402,6 +7437,159 @@
           "label"
         ]
       },
+      "ResolveRiskEvent": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      },
+      "RiskEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subject": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clientId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "score": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "ALLOW",
+              "STEP_UP",
+              "REVIEW"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "RESOLVED"
+            ]
+          },
+          "signals": {
+            "type": "array",
+            "items": {}
+          },
+          "ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latitude": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "longitude": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "userAgent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolvedNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolvedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "subject",
+          "clientId",
+          "score",
+          "level",
+          "action",
+          "status",
+          "signals",
+          "ip",
+          "country",
+          "latitude",
+          "longitude",
+          "userAgent",
+          "resolvedNote",
+          "resolvedAt",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "RiskEventPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskEvent"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "additionalProperties": false
+      },
       "Sent": {
         "type": "object",
         "properties": {
@@ -6693,6 +7881,52 @@
               "type": "string",
               "format": "uri"
             }
+          },
+          "scopes": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z0-9:._-]+$"
+            }
+          }
+        }
+      },
+      "UpdateWebhookRequest": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2048,
+            "format": "uri"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "events": {
+            "minItems": 1,
+            "maxItems": 6,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebhookEvent"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "DISABLED"
+            ]
           }
         }
       },
@@ -6708,6 +7942,241 @@
         },
         "required": [
           "revokedGrants"
+        ],
+        "additionalProperties": false
+      },
+      "WebhookDelivery": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "endpointId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "event": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "DELIVERED",
+              "FAILED"
+            ]
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "responseCode": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errorMessage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deliveredAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "endpointId",
+          "event",
+          "payload",
+          "status",
+          "attempts",
+          "responseCode",
+          "errorMessage",
+          "deliveredAt",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "WebhookEndpoint": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "auth.login",
+                "org_user.blocked",
+                "org_user.unblocked",
+                "org_user.revoked",
+                "consent.revoked",
+                "auth.risk_flagged"
+              ]
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "DISABLED"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "organizationId",
+          "url",
+          "description",
+          "events",
+          "status",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "WebhookEndpointWithSecret": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "auth.login",
+                "org_user.blocked",
+                "org_user.unblocked",
+                "org_user.revoked",
+                "consent.revoked",
+                "auth.risk_flagged"
+              ]
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "DISABLED"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "secret": {
+            "type": "string",
+            "description": "HMAC-SHA256 signing secret (`whsec_...`), shown once."
+          }
+        },
+        "required": [
+          "id",
+          "organizationId",
+          "url",
+          "description",
+          "events",
+          "status",
+          "createdAt",
+          "updatedAt",
+          "secret"
+        ],
+        "additionalProperties": false
+      },
+      "WebhookEvent": {
+        "type": "string",
+        "enum": [
+          "auth.login",
+          "org_user.blocked",
+          "org_user.unblocked",
+          "org_user.revoked",
+          "consent.revoked",
+          "auth.risk_flagged"
+        ]
+      },
+      "WebhookSecret": {
+        "type": "object",
+        "properties": {
+          "secret": {
+            "type": "string",
+            "description": "Signing secret (`whsec_...`), shown once."
+          }
+        },
+        "required": [
+          "secret"
         ],
         "additionalProperties": false
       }

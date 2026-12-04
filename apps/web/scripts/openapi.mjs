@@ -35,9 +35,15 @@ const TAGS = {
   TeamController: 'team',
   InvitationsController: 'team',
   OrgUsersController: 'organizations',
+  WebhooksController: 'organizations',
+  RiskController: 'organizations',
 };
 /** operationId is `tag.method`: a suffix for controllers whose method names collide in a tag. */
-const OPERATION_SUFFIX = { OrgUsersController: 'User' };
+const OPERATION_SUFFIX = {
+  OrgUsersController: 'User',
+  WebhooksController: 'Webhook',
+  RiskController: 'RiskEvent',
+};
 const TAG_INFO = [
   {
     name: 'me',
@@ -289,8 +295,52 @@ const R = {
     redirectUris: z.array(z.string()),
     postLogoutRedirectUris: z.array(z.string()),
     allowedOrigins: z.array(z.string()),
+    scopes: z.array(z.string()),
     createdAt: date(),
     updatedAt: date(),
+  }),
+  WebhookEndpoint: z.object({
+    id: id(),
+    organizationId: id(),
+    url: z.string(),
+    description: z.string().nullable(),
+    events: z.array(shared.webhookEventSchema),
+    status: z.enum(['ACTIVE', 'DISABLED']),
+    createdAt: date(),
+    updatedAt: date(),
+  }),
+  WebhookSecret: z.object({
+    secret: z.string().meta({ description: 'Signing secret (`whsec_...`), shown once.' }),
+  }),
+  WebhookDelivery: z.object({
+    id: id(),
+    endpointId: id(),
+    event: z.string(),
+    payload: z.record(z.string(), z.unknown()),
+    status: z.enum(['PENDING', 'DELIVERED', 'FAILED']),
+    attempts: z.number().int(),
+    responseCode: z.number().int().nullable(),
+    errorMessage: z.string().nullable(),
+    deliveredAt: date().nullable(),
+    createdAt: date(),
+  }),
+  RiskEvent: z.object({
+    id: id(),
+    subject: z.string().nullable(),
+    clientId: z.string().nullable(),
+    score: z.number().int(),
+    level: z.enum(['LOW', 'MEDIUM', 'HIGH']),
+    action: z.enum(['ALLOW', 'STEP_UP', 'REVIEW']),
+    status: z.enum(['OPEN', 'RESOLVED']),
+    signals: z.array(z.unknown()),
+    ip: z.string().nullable(),
+    country: z.string().nullable(),
+    latitude: z.number().nullable(),
+    longitude: z.number().nullable(),
+    userAgent: z.string().nullable(),
+    resolvedNote: z.string().nullable(),
+    resolvedAt: date().nullable(),
+    createdAt: date(),
   }),
   TrySignInResult: z.object({
     claims: z
@@ -338,8 +388,17 @@ const R = {
 };
 R.ApplicationWithSecret = R.Application.extend({
   clientSecret: z.string().nullable().meta({
-    description: 'WEB apps only. Shown once: only its hash is stored.',
+    description: 'WEB and M2M apps only. Shown once: only its hash is stored.',
   }),
+});
+R.WebhookEndpointWithSecret = R.WebhookEndpoint.extend({
+  secret: z.string().meta({
+    description: 'HMAC-SHA256 signing secret (`whsec_...`), shown once.',
+  }),
+});
+R.RiskEventPage = z.object({
+  items: z.array(R.RiskEvent),
+  total: z.number().int(),
 });
 R.OrganizationUserDetail = R.OrganizationUser.extend({
   applications: z
@@ -675,7 +734,7 @@ const ROUTES = {
   'POST /v1/organizations/{orgId}/applications': {
     summary: 'Create an application',
     description:
-      'A WEB, SPA or NATIVE client, or an API resource. Redirect URIs are exact (no wildcards); production web apps need https; all redirect URIs share one host. An https API identifier must be on a verified domain; a URN must start with `urn:<organization slug>:`. WEB apps receive `clientSecret` once.',
+      'A WEB, SPA, NATIVE or M2M client, or an API resource. Redirect URIs are exact (no wildcards); production web apps need https; all redirect URIs share one host. An https API identifier must be on a verified domain; a URN must start with `urn:<organization slug>:`. WEB and M2M apps receive `clientSecret` once.',
     response: ref('ApplicationWithSecret'),
     errors: { conflict: [409, 'The API identifier is already used.'] },
   },
@@ -695,7 +754,7 @@ const ROUTES = {
   'POST /v1/organizations/{orgId}/applications/{id}/rotate-secret': {
     summary: 'Rotate the client secret',
     description:
-      'WEB apps only. The old secret stops working immediately; the new one is shown once.',
+      'Confidential clients (WEB and M2M) only. The old secret stops working immediately; the new one is shown once.',
     response: ref('ApplicationWithSecret'),
     errors: { not_found: [404, 'No such application in this organization.'] },
   },
@@ -800,6 +859,68 @@ const ROUTES = {
       forbidden: [403, 'The invitation was sent to a different email.'],
       conflict: [409, 'Already a member.'],
     },
+  },
+  'GET /v1/organizations/{orgId}/webhooks': {
+    summary: 'List webhook endpoints',
+    description: 'Configured HMAC webhook endpoints of the organization.',
+    response: list('WebhookEndpoint'),
+  },
+  'POST /v1/organizations/{orgId}/webhooks': {
+    summary: 'Create a webhook endpoint',
+    description:
+      'Registers an HTTPS webhook endpoint (localhost HTTP is allowed in development). Returns the `whsec_...` signing secret once.',
+    response: ref('WebhookEndpointWithSecret'),
+  },
+  'GET /v1/organizations/{orgId}/webhooks/{id}': {
+    summary: 'Get a webhook endpoint',
+    description: 'One webhook endpoint of the organization.',
+    response: ref('WebhookEndpoint'),
+    errors: { not_found: [404, 'No such webhook endpoint in this organization.'] },
+  },
+  'PATCH /v1/organizations/{orgId}/webhooks/{id}': {
+    summary: 'Update a webhook endpoint',
+    description: 'Updates URL, description, subscribed events or active status.',
+    response: ref('WebhookEndpoint'),
+    errors: { not_found: [404, 'No such webhook endpoint in this organization.'] },
+  },
+  'DELETE /v1/organizations/{orgId}/webhooks/{id}': {
+    summary: 'Delete a webhook endpoint',
+    description: 'Removes the webhook endpoint and its delivery logs.',
+    errors: { not_found: [404, 'No such webhook endpoint in this organization.'] },
+  },
+  'POST /v1/organizations/{orgId}/webhooks/{id}/secret': {
+    summary: 'Rotate a webhook signing secret',
+    description: 'Generates a new `whsec_...` HMAC signing secret and returns it once.',
+    response: ref('WebhookSecret'),
+    errors: { not_found: [404, 'No such webhook endpoint in this organization.'] },
+  },
+  'GET /v1/organizations/{orgId}/webhooks/{id}/deliveries': {
+    summary: 'List webhook deliveries',
+    description: 'Recent delivery attempts for a webhook endpoint, newest first.',
+    response: list('WebhookDelivery'),
+    errors: { not_found: [404, 'No such webhook endpoint in this organization.'] },
+    query: {
+      status: { description: 'Filter by delivery outcome.' },
+      limit: { description: 'Maximum deliveries to return (1-100, default 50).' },
+    },
+  },
+  'GET /v1/organizations/{orgId}/risk-events': {
+    summary: 'List risk assessments',
+    description:
+      'Organization sign-in risk assessments, addressed by pairwise `subject` (never global user ID).',
+    response: ref('RiskEventPage'),
+    query: {
+      status: { description: 'Filter by OPEN or RESOLVED.' },
+      level: { description: 'Filter by LOW, MEDIUM or HIGH.' },
+      limit: { description: 'Maximum events to return (1-100, default 50).' },
+      offset: { description: 'Pagination offset.' },
+    },
+  },
+  'POST /v1/organizations/{orgId}/risk-events/{id}/resolve': {
+    summary: 'Resolve a risk event',
+    description: 'Marks a flagged sign-in risk assessment as reviewed/resolved.',
+    response: ref('RiskEvent'),
+    errors: { not_found: [404, 'No such risk event in this organization.'] },
   },
 };
 

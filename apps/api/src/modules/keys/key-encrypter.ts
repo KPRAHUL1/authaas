@@ -1,10 +1,21 @@
 import { DecryptCommand, EncryptCommand, KMSClient } from '@aws-sdk/client-kms';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import type { Env } from '../../config/env.js';
+
+export const KEY_ENCRYPTER = Symbol('KEY_ENCRYPTER');
 
 /** Wraps private key material at rest. LocalKeyEncrypter today; a KMS-backed one in AWS. */
 export interface KeyEncrypter {
   encrypt(plaintext: string): Promise<string>;
   decrypt(ciphertext: string): Promise<string>;
+}
+
+export function createKeyEncrypter(
+  env: Pick<Env, 'KEY_ENCRYPTION_PROVIDER' | 'KMS_KEY_ID' | 'KEY_ENCRYPTION_KEY'>,
+): KeyEncrypter {
+  return env.KEY_ENCRYPTION_PROVIDER === 'kms'
+    ? new KmsKeyEncrypter(env.KMS_KEY_ID!)
+    : new LocalKeyEncrypter(env.KEY_ENCRYPTION_KEY!);
 }
 
 /** AES-256-GCM with a 32-byte key-encryption key. Output: base64url(iv | tag | ciphertext). */

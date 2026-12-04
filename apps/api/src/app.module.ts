@@ -12,6 +12,7 @@ import { InteractionModule } from './modules/interaction/index.js';
 import { ManagementModule } from './modules/management/index.js';
 import { NotificationsModule } from './modules/notifications/index.js';
 import { OidcModule } from './modules/oidc/index.js';
+import { WebhooksModule } from './modules/webhooks/index.js';
 
 const env = loadEnv();
 
@@ -41,6 +42,7 @@ const env = loadEnv();
     InfraModule,
     AuditModule,
     NotificationsModule,
+    WebhooksModule,
     OidcModule,
     InteractionModule,
     ManagementModule,
