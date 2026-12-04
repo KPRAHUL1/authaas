@@ -5,6 +5,7 @@ import { ErrorCodes } from '@authaas/shared';
 import { AppError } from '../../common/errors.js';
 import { PrismaService } from '../../infra/prisma.service.js';
 import { NotificationService } from '../notifications/index.js';
+import { passkeyLabel } from './passkey-aaguids.js';
 import type { NewCredential } from './passkey.service.js';
 
 const credentialData = (c: NewCredential, label: string) => ({
@@ -18,8 +19,7 @@ const credentialData = (c: NewCredential, label: string) => ({
   label,
 });
 
-const defaultLabel = (c: NewCredential) =>
-  c.deviceType === 'multiDevice' ? 'Synced passkey' : 'Device passkey';
+const defaultLabel = (c: NewCredential) => passkeyLabel(c.aaguid, c.deviceType);
 
 @Injectable()
 export class UserService {

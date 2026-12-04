@@ -12,6 +12,7 @@
     "test": "vitest run",
     "seed": "node --env-file=../../.env dist/scripts/seed.js",
     "keys:rotate": "node --env-file=../../.env dist/scripts/rotate-signing-key.js",
+    "admin": "node --env-file=../../.env dist/scripts/admin.js",
     "migrate:deploy": "prisma migrate deploy --schema node_modules/@authaas/db/prisma/schema.prisma"
   },
   "dependencies": {

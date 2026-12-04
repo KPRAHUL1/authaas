@@ -58,9 +58,10 @@ module "environment" {
   mail_from            = var.mail_from
   sms_provider         = var.sms_provider
 
-  vpc_cidr           = "10.30.0.0/16"
-  az_count           = 3
-  single_nat_gateway = false
+  vpc_cidr             = "10.30.0.0/16"
+  az_count             = 3
+  single_nat_gateway   = false
+  enable_vpc_endpoints = true
 
   db_instance_class        = "db.r6g.large"
   db_allocated_storage_gb  = 100

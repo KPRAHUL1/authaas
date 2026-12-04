@@ -19,6 +19,13 @@ variable "single_nat_gateway" {
   description = "One NAT for all AZs (cheaper, staging) vs one per AZ (resilient, production)."
   type        = bool
 }
+variable "enable_vpc_endpoints" {
+  description = "Private endpoints for ECR, Secrets Manager, Logs, KMS, SNS and S3 (cuts NAT traffic)."
+  type        = bool
+  default     = false
+}
+
+data "aws_region" "current" {}
 
 data "aws_availability_zones" "available" {
   state = "available"
@@ -48,6 +55,47 @@ module "vpc" {
   create_flow_log_cloudwatch_log_group            = true
   create_flow_log_cloudwatch_iam_role             = true
   flow_log_cloudwatch_log_group_retention_in_days = 30
+}
+
+resource "aws_security_group" "vpc_endpoints" {
+  count       = var.enable_vpc_endpoints ? 1 : 0
+  name        = "${var.name}-vpce"
+  description = "HTTPS from VPC to AWS interface endpoints"
+  vpc_id      = module.vpc.vpc_id
+}
+
+resource "aws_vpc_security_group_ingress_rule" "vpc_endpoints_https" {
+  count             = var.enable_vpc_endpoints ? 1 : 0
+  security_group_id = aws_security_group.vpc_endpoints[0].id
+  cidr_ipv4         = var.cidr
+  from_port         = 443
+  to_port           = 443
+  ip_protocol       = "tcp"
+}
+
+resource "aws_vpc_endpoint" "s3" {
+  count             = var.enable_vpc_endpoints ? 1 : 0
+  vpc_id            = module.vpc.vpc_id
+  service_name      = "com.amazonaws.${data.aws_region.current.name}.s3"
+  vpc_endpoint_type = "Gateway"
+  route_table_ids   = module.vpc.private_route_table_ids
+}
+
+resource "aws_vpc_endpoint" "interface" {
+  for_each = var.enable_vpc_endpoints ? toset([
+    "ecr.api",
+    "ecr.dkr",
+    "secretsmanager",
+    "logs",
+    "kms",
+    "sns",
+  ]) : toset([])
+  vpc_id              = module.vpc.vpc_id
+  service_name        = "com.amazonaws.${data.aws_region.current.name}.${each.key}"
+  vpc_endpoint_type   = "Interface"
+  private_dns_enabled = true
+  subnet_ids          = module.vpc.private_subnets
+  security_group_ids  = [aws_security_group.vpc_endpoints[0].id]
 }
 
 output "vpc_id" { value = module.vpc.vpc_id }

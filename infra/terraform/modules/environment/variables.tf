@@ -54,6 +54,11 @@ variable "initial_image_tag" {
 variable "vpc_cidr" { type = string }
 variable "az_count" { type = number }
 variable "single_nat_gateway" { type = bool }
+variable "enable_vpc_endpoints" {
+  description = "Provision private AWS interface/gateway endpoints (recommended in production)."
+  type        = bool
+  default     = false
+}
 
 variable "db_instance_class" { type = string }
 variable "db_allocated_storage_gb" { type = number }
