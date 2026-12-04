@@ -1,0 +1,55 @@
+{
+  "name": "@authaas/sdk-browser",
+  "version": "0.1.0",
+  "description": "AuthaaS browser SPA SDK: hosted passkey login with OIDC Authorization Code + PKCE.",
+  "keywords": [
+    "authaas",
+    "authora",
+    "passwordless",
+    "passkeys",
+    "webauthn",
+    "fido2",
+    "oidc",
+    "oauth2",
+    "pkce",
+    "spa",
+    "browser"
+  ],
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/KPRAHUL1/authaas.git",
+    "directory": "packages/sdk-browser"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepublishOnly": "pnpm build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src test",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "oauth4webapi": "^3.8.8"
+  },
+  "devDependencies": {
+    "@authaas/config": "workspace:*",
+    "eslint": "^9.39.5",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}
