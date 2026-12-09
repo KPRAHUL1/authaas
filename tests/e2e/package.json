@@ -7,9 +7,9 @@
     "test:e2e": "playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
-    "@types/node": "^22.20.5",
-    "ioredis": "^5.11.1",
-    "typescript": "^5.9.3"
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "ioredis": "^6.1.1",
+    "typescript": "^7.0.2"
   }
 }
