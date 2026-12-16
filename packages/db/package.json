@@ -19,13 +19,13 @@
     "studio": "dotenv -e ../../.env -- prisma studio"
   },
   "dependencies": {
-    "@prisma/client": "^6.1.0"
+    "@prisma/client": "^7.10.1"
   },
   "devDependencies": {
     "@authaas/config": "workspace:*",
-    "dotenv-cli": "^8.0.0",
-    "typescript": "^5.7.2",
-    "prisma": "^6.1.0"
+    "dotenv-cli": "^11.1.0",
+    "typescript": "^7.0.2",
+    "prisma": "^7.10.1"
   },
   "files": [
     "dist",
